@@ -3834,8 +3834,37 @@ export default function AigcStudioPage() {
             }
             centerViewportOnNode(target);
             window.setTimeout(() => {
-              if (!focusPlatformControl(controlId, nodeId)) {
+              const control = focusPlatformControl(controlId, nodeId);
+              if (!control) {
                 antdMessage.error("当前步骤的操作按钮不可用，请刷新任务后重试");
+                return;
+              }
+              const surface = canvasSurfaceRef.current?.getBoundingClientRect();
+              if (!surface) return;
+              const guidePanel = document
+                .querySelector<HTMLElement>('[aria-label="AIGC 执行向导"]')
+                ?.getBoundingClientRect();
+              const controlRect = control.getBoundingClientRect();
+              const right = Math.min(
+                surface.right - 24,
+                guidePanel ? guidePanel.left - 24 : surface.right - 24,
+              );
+              const left = surface.left + 24;
+              const top = surface.top + 24;
+              const bottom = surface.bottom - 64;
+              if (right <= left || bottom <= top) return;
+              const centerX = controlRect.left + controlRect.width / 2;
+              const centerY = controlRect.top + controlRect.height / 2;
+              if (
+                centerX < left ||
+                centerX > right ||
+                centerY < top ||
+                centerY > bottom
+              ) {
+                offsetViewport(
+                  (left + right) / 2 - centerX,
+                  (top + bottom) / 2 - centerY,
+                );
               }
             }, 0);
           }}
