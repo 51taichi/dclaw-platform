@@ -227,11 +227,13 @@ export function SuperExpertInteractionCards({
   );
   const projections = useMemo(
     () =>
-      records.map((record) => ({
-        ...projectInteraction(record),
-        submissionInFlight: activeSubmissions.has(record.interaction_id),
-        submissionFailed: failedSubmissions.has(record.interaction_id),
-      })),
+      records
+        .filter((record) => record.status !== "CANCELLED")
+        .map((record) => ({
+          ...projectInteraction(record),
+          submissionInFlight: activeSubmissions.has(record.interaction_id),
+          submissionFailed: failedSubmissions.has(record.interaction_id),
+        })),
     [activeSubmissions, failedSubmissions, records],
   );
   const blocked = projections.some(

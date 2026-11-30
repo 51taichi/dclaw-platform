@@ -150,6 +150,25 @@ describe("SuperExpertInteractionCards", () => {
     );
   });
 
+  it("hides cancelled questions but keeps submitted answers visible", async () => {
+    listInteractions.mockResolvedValueOnce({
+      interactions: [record(2, "CANCELLED"), questionRecord(2, "SUBMITTED")],
+    });
+    const onBlockingChange = vi.fn();
+    render(
+      <SuperExpertInteractionCards
+        conversationId="conversation-1"
+        onBlockingChange={onBlockingChange}
+      />,
+    );
+
+    expect(await screen.findByRole("textbox", { name: "服务范围？" })).toBeDisabled();
+    expect(screen.queryByText("请选择")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(onBlockingChange).toHaveBeenLastCalledWith(false),
+    );
+  });
+
   it("reloads durable interactions when the completed response revision changes", async () => {
     listInteractions
       .mockResolvedValueOnce({ interactions: [] })
