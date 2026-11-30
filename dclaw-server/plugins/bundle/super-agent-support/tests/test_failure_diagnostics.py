@@ -851,6 +851,7 @@ def test_developer_diagnostic_routes_enforce_expert_owner(tmp_path, monkeypatch)
     async def actor(request, call_next):
         request.state.tenant_id = "local"
         request.state.user_id = "developer"
+        request.state.role = request.headers.get("x-test-role", "user")
         return await call_next(request)
 
     app.include_router(publication.router)
@@ -893,6 +894,23 @@ def test_developer_diagnostic_routes_enforce_expert_owner(tmp_path, monkeypatch)
     assert client.get("/runtime-diagnostics/v1/search", params={
         "agent_id": "foreign", "start": when.isoformat(), "end": datetime.now(timezone.utc).isoformat(),
     }).status_code == 404
+    publication.repository.agent_owner = lambda _agent: None
+    assert client.get("/runtime-diagnostics/v1/search", params={
+        "agent_id": "comic", "start": (when - timedelta(minutes=1)).isoformat(),
+        "end": (when + timedelta(minutes=1)).isoformat(),
+    }).status_code == 404
+    admin_headers = {"x-test-role": "admin"}
+    assert client.get("/runtime-diagnostics/v1/search", params={
+        "agent_id": "comic", "start": (when - timedelta(minutes=1)).isoformat(),
+        "end": (when + timedelta(minutes=1)).isoformat(),
+    }, headers=admin_headers).json()["failures"][0]["invocation_id"] == invocation
+    assert client.get(summary_reference, params={"agent_id": "comic"},
+                      headers=admin_headers).json()["status"] == "found"
+    publication.repository.agent_owner = lambda _agent: ("local", "someone_else")
+    assert client.get(summary_reference, params={"agent_id": "comic"},
+                      headers=admin_headers).status_code == 404
+    publication.repository.agent_owner = lambda agent: (
+        "local", "developer") if agent == "comic" else None
     def unavailable(**_):
         raise RuntimeError("private task store detail")
     monkeypatch.setattr("super_agent.local_host.read_diagnostic_tasks", unavailable)

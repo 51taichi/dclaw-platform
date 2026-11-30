@@ -83,6 +83,19 @@ class PublisherPublication:
         recent.append(now)
         self._diagnostic_read_times[key] = recent
 
+    def _require_diagnostic_reader(
+        self, agent_id: str, tenant_id: str, user_id: str, request: Request,
+    ) -> None:
+        owner = self.repository.agent_owner(agent_id)
+        if owner == (tenant_id, user_id):
+            return
+        if owner is None and (
+            getattr(request.state, "role", None) == "admin"
+            or getattr(request.state, "is_admin", False) is True
+        ):
+            return
+        raise HTTPException(status_code=404, detail="diagnostic not found")
+
     def _owned_release(
         self, agent_id: str, release_id: str, tenant_id: str, user_id: str,
     ) -> Any:
@@ -243,8 +256,7 @@ class PublisherPublication:
             invocation_id: str, agent_id: str, request: Request,
         ) -> dict[str, Any]:
             tenant_id, user_id = _actor(request)
-            if self.repository.agent_owner(agent_id) != (tenant_id, user_id):
-                raise HTTPException(status_code=404, detail="diagnostic not found")
+            self._require_diagnostic_reader(agent_id, tenant_id, user_id, request)
             self._limit_diagnostic_reads(tenant_id, user_id)
             from .composition import resolve_event_scope
             from .local_host import (
@@ -486,8 +498,7 @@ class PublisherPublication:
             limit: int = 50, cursor: str | None = None,
         ) -> dict[str, Any]:
             tenant_id, user_id = _actor(request)
-            if self.repository.agent_owner(agent_id) != (tenant_id, user_id):
-                raise HTTPException(status_code=404, detail="diagnostic not found")
+            self._require_diagnostic_reader(agent_id, tenant_id, user_id, request)
             self._limit_diagnostic_reads(tenant_id, user_id)
             from .composition import resolve_event_scope
 
