@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import dayjs from "dayjs";
 import { billingApi } from "../../../api/modules/billing";
 import { adminUsersApi } from "../../../api/modules/adminUsers";
 import type { TopUpClaim } from "../../../api/types/billing";
@@ -84,6 +85,14 @@ export default function TopUpClaimsTab() {
             ),
           },
           { title: "金额(分)", dataIndex: "payment_amount_fen" },
+          {
+            title: "充值日期",
+            width: 170,
+            render: (_, row) =>
+              row.status === "approved" && row.reviewed_at
+                ? dayjs(row.reviewed_at).format("YYYY-MM-DD HH:mm")
+                : "—",
+          },
           { title: "状态", render: (_, row) => <Tag>{row.status}</Tag> },
           {
             title: "操作",

@@ -101,6 +101,36 @@ describe("BillingSettings", () => {
       "receipt verified",
     );
   });
+
+  it("shows the recharge date only after a claim is approved", async () => {
+    vi.mocked(billingApi.listAdminClaims).mockResolvedValue({
+      items: [
+        {
+          ...awaitedClaim(),
+          public_id: "approved-claim",
+          status: "approved",
+          reviewed_at: "2026-08-29T12:34:00",
+        },
+        {
+          ...awaitedClaim(),
+          public_id: "rejected-claim",
+          status: "rejected",
+          reviewed_at: "2026-08-29T13:00:00",
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <BillingSettings />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("2026-08-29 12:34")).toBeInTheDocument();
+    expect(screen.getByText("充值日期")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText("2026-08-29 13:00")).not.toBeInTheDocument();
+  });
 });
 
 function awaitedClaim() {
