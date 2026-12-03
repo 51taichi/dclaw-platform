@@ -514,6 +514,8 @@ Host 调用合同：
 
 Agent Loop 可使用 `instruction`、`require_interaction`、`public_stream` 及 `recover_empty_reply` 的已实现参数；工具仍受该 Release 的签名能力声明、安装授权和专家配置约束，统一 Agent Loop 不会自动授予交互卡、AIGC 或本地助手能力。候选模式的模型输出不是客户回复或可信操作回执，必须通过业务 Schema 与不变量校验后才能使用。当前合同不支持调用方指定 `max_tokens`、控制 thinking 或用 `response_format` 强制业务 JSON Schema。空回复恢复只尝试一次无工具文本生成，不保证结构化 JSON，也不能代替 Agent 自己的候选校验。
 
+Agent Loop 请求中的 `system` 消息由 Host 合入本次可信运行指令，再把非 `system` 消息交给 AgentScope 2 Agent；仅有 `system` 消息时 Host 提供一条无业务内容的继续输入。AgentScope 2 不接受把 `system` 消息直接作为 `reply` 输入。此投影不改变候选模式，也不把模型文本或工具候选提升为可信回执。
+
 模型选择以客户当前会话显式选模优先，其次为签名专家默认模型；`auto/routing` 保留平台自动路由。固定模型必须在目标实例当前聊天模型目录中可用，且 Host 实际执行模型须与选定模型一致。固定模型已退役或运行时静默切到其他模型时，Host 在专家 runtime 前给出稳定的模型路由错误并丢弃事务；开发方应更新签名包默认模型或由客户选择受支持模型，不得依赖全局回退掩盖旧声明。`agent_loop` 的 Host 执行预算先于整轮截止时间，模型请求、模型流与整段执行超时分别记录无正文的阶段、尝试次数和关联 ID；历史未采集阶段不得补造。普通开发账号仍通过既有授权诊断接口按关联 ID 查询，Schema 与调用入口不变。
 
 `runtime.failure.read/1` 是可选能力，不加入既有 V1 基础闭包。新发布包须在 manifest 和授权清单中显式声明后才能调用；旧发布包与旧 grant 保持原状。Host 只接受空对象请求，使用可信会话 ID、用户 ID、agent ID 和安装授权核对任务所有权，并仅在同租户同专家的历史 installation 中查找。返回最近 30 天内最后一次失败的 invocation、实际 release/installation、开始及失败时间、首个脱敏 `phase/category/attempt`、诊断来源、错误码和 `transaction_status=discarded`；无记录返回 `status=no_record`。`first_failure_source=agent_trace` 表示阶段与类别由专家写入的 trace 报告；`host_stage` 表示 Host 记录的候选调用异常；`platform_preflight` 表示插件在专家 runtime 启动前记录的首错，此时 invocation ID 带 `preflight-` 前缀，不代表专家已执行；没有记录时返回 `not_recorded` 和空字段，不得臆造。请求越权或参数不合法失败关闭。该能力在失败事务丢弃后仍可读取，也支持同一专家新安装续接旧安装的失败诊断；不返回模型正文、thinking、对话、客户素材或 Secret。请求与响应 Schema 位于 DevKit `schemas/runtime-failure-v1/`。

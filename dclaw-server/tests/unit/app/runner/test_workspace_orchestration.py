@@ -24,6 +24,7 @@ from qwenpaw.app.workspace.orchestration import (
     authorize_workspace_release,
     _candidate_execution_messages,
     _agent_execute_instruction,
+    _agent_loop_inputs,
     _agent_execute_mode,
     _agent_execute_require_interaction,
     _agent_execute_response_format,
@@ -2136,8 +2137,10 @@ async def test_super_expert_uses_the_standard_agent_loop(
 
         def __init__(self):
             self.calls = []
+            self._sys_prompt = "ORIGINAL"
 
         async def __call__(self, messages):
+            assert "instructions" in self._sys_prompt
             self.calls.append(messages)
             return Msg(
                 name="assistant",
@@ -2177,9 +2180,21 @@ async def test_super_expert_uses_the_standard_agent_loop(
 
     assert result.message["content"] == "full agent loop"
     assert len(agent.calls) == 1
-    assert agent.calls[0][0].name == "system"
-    assert agent.calls[0][0].get_text_content() == "instructions"
-    assert agent.calls[0][1].get_text_content() == "hello"
+    assert len(agent.calls[0]) == 1
+    assert agent.calls[0][0].role == "user"
+    assert agent.calls[0][0].get_text_content() == "hello"
+    assert agent._sys_prompt == "ORIGINAL"
+
+
+def test_agent_loop_projects_system_only_request_into_trusted_instruction():
+    inputs, instruction = _agent_loop_inputs(
+        [Msg(name="system", role="system", content="verified card submission")],
+        "create workflow",
+    )
+    assert len(inputs) == 1
+    assert inputs[0].role == "user"
+    assert inputs[0].get_text_content() == "Continue the authenticated request."
+    assert instruction == "verified card submission\n\ncreate workflow"
 
 
 @pytest.mark.asyncio

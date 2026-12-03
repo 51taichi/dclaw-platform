@@ -6,6 +6,8 @@
 
 ## 共用模型调用与失败终止
 
+`agent_loop` 的正式 `messages` 允许 `system`；Host 必须在调用 AgentScope 2 `reply` 前把它们投影到本轮可信运行指令，并只交付普通输入消息。验收要覆盖含 `system` 和仅含 `system` 的请求，确认模型或工具入口实际到达；Schema 通过而 `agent.execute.safe_failed` 立即出现 `ValueError` 不算通过。此项是公共 Host 行为，专家不应通过降低可信消息角色绕过。EC 是否已加载修复，以实际插件版本和受控回合为准。
+
 先核目标实例实际发布的能力目录、关闭 Schema、安装授权和签名包声明的 `agent.execute` 版本。若目标正式提供 `agent-execute-v2` 且运行插件已加载 v2，新签名包可声明能力 ID `agent.execute`、合同版本 `2`：只传非空 `messages` 默认走同一 AgentScope Agent Loop，也可显式传 `execution_mode="agent_loop"`；需要无工具的业务候选时显式传 `execution_mode="candidate"`，仅此模式可加 `response_format="json_object"`。`instruction`、`require_interaction` 和 `public_stream` 只用于循环；候选结果仍须 Agent 校验。逐项以同次正式 v2 Schema 验证，不从本地实验源码或旧 Pack 推定生产已支持。每个专家的 Skill、记忆、模型配置与授权隔离仍由该专家自身的包和安装决定；默认循环不会自动授予卡片、AIGC 或本地助手能力。
 
 已签名并声明 v1 的包仍按 v1 默认候选语义运行；不能仅因平台升级而把它当作 v2，也不能直接改写签名包。更新同一专家时，先按其项目测试业务流程、卡片回执、AIGC 和本地任务，再签发声明 v2 的新 Release，验证新旧任务状态续接及回切。
@@ -41,6 +43,8 @@ Schema 通过只证明请求或响应形状；`agent.execute` 返回的 `text` �
 多段任务需要把上一步结果用于下一步时，先从目标实例正式 Pack 的 Host 调用表、能力与操作目录、请求/响应 Schema 和运行时实时工具目录寻找回读路径；再核对签名声明、安装授权、可信身份与任务作用域，以及密封 Agent 实际能取得的是原始结构化结果还是仅有 `agent.execute(agent_loop)` 的模型候选。找到路径后用同一任务的受控调用验证字段和失败结果。若没有公开的确定性回读合同，记录准确缺口并停止受影响的下游状态转换；不根据模型正文、截图或静态 Schema 补造任务和产物标识。
 
 ## 问答交互卡
+
+当选择卡的 `supplement.answer_mode="choice"` 且允许自行输入时，可信提交可以是 `selected=[]` 加非空 `supplement`。专家须按实际业务处理这一答案形状，并保留原始提交回执与摘要核验；不能额外要求客户先选一个预设项。只允许预设项的业务卡仍可在专家业务校验处拒绝纯文字答案。
 
 业务先判定答案形状，再从 `capability.stage.enter/1` 当前交互说明书的 `answer_kind_map` 与实时组件目录选择可用 API 类型。当前已发布示例涵盖 `single_select`、`multi_select`、`question_form`、`file_selector`；`single_select_or_multi_select` 只可作为专家内部说明，不是 API 枚举值。DevKit `interaction_card_api_demo.py` 的 `component_for_answer(answer_kind, proposed_component, guide)` 和 `create_question_card(..., guide=guide)` 会在 Host 调用前拒绝模型建议类型与业务答案不一致；`examples/interaction-host-v1/card-type-examples.json` 含四类当前草案。每个示例及当前专家实际卡片都需先通过 `schemas/interaction-card-create-v1/request.schema.json` 和目标实例详细目录的 `components[].schema`，并另查本专家的稳定 ID、选项顺序、选择数量、单问题 item 或文件限制。静态示例不是实时目录，也不能替代可信建卡回执。
 

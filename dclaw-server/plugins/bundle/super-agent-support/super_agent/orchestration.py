@@ -882,6 +882,17 @@ def _agent_execute_message(item: Any) -> Msg:
     return Msg.from_dict(item)
 
 
+def _agent_loop_inputs(messages: list[Msg], instruction: str | None) -> tuple[list[Msg], str | None]:
+    system_parts = [message.get_text_content() for message in messages if message.role == "system"]
+    inputs = [message for message in messages if message.role != "system"]
+    if not inputs:
+        inputs = [_agent_execute_message({
+            "role": "user", "content": "Continue the authenticated request.",
+        })]
+    combined = "\n\n".join(part for part in [*system_parts, instruction] if part)
+    return inputs, combined or None
+
+
 async def run_workspace_orchestration_turn(
     *,
     agent: Any,
@@ -1260,6 +1271,8 @@ async def run_workspace_orchestration_turn(
             messages = [_agent_execute_message(item) for item in raw_messages]
         except Exception as exc:
             raise WorkspaceOrchestrationError("orchestration_error") from exc
+        if execution_mode == "agent_loop":
+            messages, instruction = _agent_loop_inputs(messages, instruction)
         agent_execute_call_number += 1
         call_number = agent_execute_call_number
         call_id = uuid.uuid4().hex
