@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["output", "clip_count", "size_bytes", "sha256", "duration_seconds", "width", "height"],
+  "properties": {
+    "output": {"const": "render.mp4"},
+    "clip_count": {"type": "integer", "minimum": 2, "maximum": 20},
+    "size_bytes": {"type": "integer", "minimum": 1},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "duration_seconds": {"type": "number", "exclusiveMinimum": 0},
+    "width": {"type": "integer", "minimum": 1},
+    "height": {"type": "integer", "minimum": 1}
+  }
+}

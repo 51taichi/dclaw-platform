@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "artifact": {
+    "source": "members",
+    "members": [
+      "runner.py",
+      "compose_clips.py",
+      "input.schema.json",
+      "result.schema.json",
+      "checkpoint.schema.json"
+    ]
+  }
+}

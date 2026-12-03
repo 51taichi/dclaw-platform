@@ -1,0 +1,137 @@
+{
+  "agent_id": "leadgen_comic_drama",
+  "agent_type": "sealed",
+  "capabilities": [
+    {
+      "capability_id": "workspace.turn.orchestrate/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "agent.execute",
+      "contract_version": "2"
+    },
+    {
+      "capability_id": "capability.stage.enter/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "session.context",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "runtime.trace",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "runtime.complete",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "runtime.fail",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "runtime.failure.read/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.workflow.capabilities.list/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.workflow.create/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.task.create",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.task.snapshot/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.task.binding.resolve/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.task.assets.list/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "aigc.task.assets.localize/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "interaction.capabilities.list/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "interaction.card.create/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "interaction.card.read/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "interaction.file.select/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.execution.session/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.runtime.prepare/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.environment.preflight/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.task.read/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.task.outputs.bind/1",
+      "contract_version": "1"
+    },
+    {
+      "capability_id": "local.task.start/1",
+      "contract_version": "1"
+    }
+  ],
+  "capability_digest": "sha256:8913dce2a36ebc1faf36c948dba64cc77913958da932e4506d5734fc7beb31ba",
+  "entrypoint": "agent/agent.json",
+  "name": "漫剧获客超级专家",
+  "orchestration": {
+    "capability_id": "workspace.turn.orchestrate/1",
+    "contract_version": "1",
+    "entrypoint": "runtime.py:create_runtime",
+    "required_host_capabilities": [
+      "agent.execute",
+      "session.context",
+      "runtime.trace",
+      "runtime.complete",
+      "runtime.fail"
+    ]
+  },
+  "package_type": "super_expert",
+  "platform_contract_versions": {
+    "aigc": "1",
+    "interaction": "1",
+    "local_execution": "1",
+    "runtime": "1",
+    "runtime_host": "1"
+  },
+  "public_metadata": {
+    "description": "生成获客短剧情的候选剧本、分镜和逐镜头要求",
+    "tags": []
+  },
+  "schema_version": 3,
+  "scope": "global",
+  "signer_id": "developer.08aa4740b85543580331e4b30fcb8bef",
+  "version": "0.3.77"
+}

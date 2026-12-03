@@ -1,0 +1,103 @@
+{
+  "work_id": "reachability",
+  "script_version": "v1",
+  "status": "candidate_test",
+  "format": {
+    "aspect_ratio": "9:16",
+    "planned_duration_seconds": 28,
+    "visual_style": "明亮写实短剧情，自然日光，人物比例真实"
+  },
+  "characters": {
+    "C01": "短黑发女性收纳师，深绿色衬衫、灰色长裤，台面右侧",
+    "C02": "深棕色扎发女性屋主，浅蓝家居衬衫，台面左侧"
+  },
+  "scenes": {
+    "L01": "小户型厨房，左窗、后墙双层柜、中央台面，高柜在后墙右上方"
+  },
+  "props": {
+    "P01": "一小组日用白碗，起初在高柜或台面，结束在平视层",
+    "P02": "一小组蓝边偶用盘，起初在平视层，结束在高处"
+  },
+  "shots": [
+    {
+      "shot_id": "S01",
+      "start_seconds": 0,
+      "duration_seconds": 5,
+      "scene_id": "L01",
+      "characters": ["C01", "C02"],
+      "props": ["P01"],
+      "visual": "白碗占着台面，屋主在左，收纳师在右。",
+      "action": "屋主看着台面，指向白碗。",
+      "framing_and_camera": "竖屏双人中景，稳定机位。",
+      "dialogue": [{"speaker": "C02", "text": "又堆满了，我是不是得再买一排盒子？"}],
+      "sound": "安静室内声。",
+      "overlay": "无。",
+      "generation_brief": "明亮写实小户型厨房。浅蓝衬衫女屋主在台面左，深绿衬衫女收纳师在右。台面被一小组白碗占用，屋主焦急地指向白碗提问。竖屏稳定双人中景，左窗自然日光，结束时手仍指向碗。",
+      "negative_constraints": "不突然增加大量收纳盒，不改变两人站位。"
+    },
+    {
+      "shot_id": "S02",
+      "start_seconds": 5,
+      "duration_seconds": 5,
+      "scene_id": "L01",
+      "characters": ["C01", "C02"],
+      "props": ["P01", "P02"],
+      "visual": "收纳师打开后墙柜门，平视层是蓝边盘，高处是白碗。",
+      "action": "收纳师看向屋主并打开柜门。",
+      "framing_and_camera": "收纳师右侧近景，柜内两层同时可见。",
+      "dialogue": [{"speaker": "C01", "text": "先别买。你每天用的碗在哪儿？"}],
+      "sound": "柜门轻响。",
+      "overlay": "无。",
+      "generation_brief": "同一厨房和人物。深绿衬衫女收纳师在台面右侧打开后墙柜门，平视层有蓝边盘，高处有白碗。她看向左侧屋主平静提问。竖屏近景，左窗日光，尾帧清楚保留柜内上下位置。",
+      "negative_constraints": "不把日用白碗放到平视层，不新增第三人。"
+    },
+    {
+      "shot_id": "S03",
+      "start_seconds": 10,
+      "duration_seconds": 6,
+      "scene_id": "L01",
+      "characters": ["C02"],
+      "props": ["P01", "P02"],
+      "visual": "屋主踮脚够高处白碗，平视层蓝边盘仍在。",
+      "action": "屋主从高柜拿下一小组白碗。",
+      "framing_and_camera": "屋主左侧中景，拍到手和柜内两层。",
+      "dialogue": [{"speaker": "C02", "text": "最上面。眼前这格放的是偶尔用的盘子。"}],
+      "sound": "碗轻碰声。",
+      "overlay": "无。",
+      "generation_brief": "同一厨房。浅蓝衬衫女屋主在左侧踮脚，从后墙高柜拿下一小组日用白碗；平视层仍是蓝边偶用盘。中景同时看见手、柜内上下两层和她说话。尾帧碗已拿下，盘子未动。",
+      "negative_constraints": "不让屋主站到危险物品上，不提前交换两组餐具。"
+    },
+    {
+      "shot_id": "S04",
+      "start_seconds": 16,
+      "duration_seconds": 7,
+      "scene_id": "L01",
+      "characters": ["C01", "C02"],
+      "props": ["P01", "P02"],
+      "visual": "两人只交换一小组白碗和蓝边盘的存放层。",
+      "action": "屋主将白碗放入平视层，收纳师把蓝边盘放到高处。",
+      "framing_and_camera": "稳定双人中景，柜内位置清楚。",
+      "dialogue": [{"speaker": "C01", "text": "常用的放手边，少用的往上放。"}],
+      "sound": "轻微摆放声。",
+      "overlay": "无。",
+      "generation_brief": "承接上一镜，两人在同一厨房只交换一小组餐具的位置。浅蓝衬衫屋主在左把白碗放到平视层；深绿衬衫收纳师在右把蓝边盘放到高处。收纳师平静解释。竖屏稳定双人中景，尾帧白碗在平视层、盘子在高处。",
+      "negative_constraints": "不把整间厨房瞬间整理完，不交换人物服装或左右位置。"
+    },
+    {
+      "shot_id": "S05",
+      "start_seconds": 23,
+      "duration_seconds": 5,
+      "scene_id": "L01",
+      "characters": ["C01", "C02"],
+      "props": ["P01", "P02"],
+      "visual": "屋主平视取放白碗，台面空出一块；高处蓝边盘不动。",
+      "action": "屋主取出再放回一只白碗，露出轻松神情。",
+      "framing_and_camera": "屋主与柜门的中近景，上方留后期字区。",
+      "dialogue": [{"speaker": "C02", "text": "原来我每天都在绕路。"}],
+      "sound": "轻微瓷器接触声。",
+      "overlay": "后期叠字：你家最难用的是哪一格？",
+      "generation_brief": "同一厨房，白碗已在平视层，蓝边盘在高处。浅蓝衬衫屋主无需踮脚，取出一只白碗再放回，看到台面空出一块，神情轻松。中近景上方留干净字区；文字后期叠加。",
+      "negative_constraints": "不出现整屋改造前后对比，不让模型生成可读中文字。"
+    }
+  ]
+}

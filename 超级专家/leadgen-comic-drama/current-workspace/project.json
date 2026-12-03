@@ -1,0 +1,45 @@
+{
+  "agent_id": "leadgen_comic_drama",
+  "declared_platform_capabilities": [
+    "workspace.turn.orchestrate/1",
+    "agent.execute",
+    "capability.stage.enter/1",
+    "session.context",
+    "runtime.trace",
+    "runtime.complete",
+    "runtime.fail",
+    "runtime.failure.read/1",
+    "aigc.workflow.capabilities.list/1",
+    "aigc.workflow.create/1",
+    "aigc.task.create",
+    "aigc.task.snapshot/1",
+    "aigc.task.binding.resolve/1",
+    "aigc.task.assets.list/1",
+    "aigc.task.assets.localize/1",
+    "interaction.capabilities.list/1",
+    "interaction.card.create/1",
+    "interaction.card.read/1",
+    "interaction.file.select/1",
+    "local.execution.session/1",
+    "local.runtime.prepare/1",
+    "local.environment.preflight/1",
+    "local.task.read/1",
+    "local.task.outputs.bind/1",
+    "local.task.start/1"
+  ],
+  "developer_pack_version": "1.10.52",
+  "devkit_version": "1.9.37",
+  "local_helper": "required",
+  "schema_version": 1,
+  "standard": {
+    "id": "dclaw.super-agent-development",
+    "version": "2.73"
+  },
+  "tests": {
+    "adapter": "unittest",
+    "arguments": [],
+    "paths": [
+      "tests"
+    ]
+  }
+}

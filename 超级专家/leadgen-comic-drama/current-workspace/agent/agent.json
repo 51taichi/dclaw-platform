@@ -1,0 +1,17 @@
+{
+  "id": "leadgen_comic_drama",
+  "name": "漫剧获客超级专家",
+  "description": "生成获客类短剧情的候选故事、剧本、人物场景、分镜与逐镜头要求。",
+  "orchestration": {
+    "enabled": true,
+    "contract_version": "1",
+    "entrypoint": "runtime.py:create_runtime",
+    "required_host_capabilities": [
+      "agent.execute",
+      "session.context",
+      "runtime.trace",
+      "runtime.complete",
+      "runtime.fail"
+    ]
+  }
+}

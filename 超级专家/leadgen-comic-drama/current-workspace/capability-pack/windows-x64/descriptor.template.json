@@ -1,0 +1,170 @@
+{
+  "artifact": {
+    "sha256": "f26e56f523fe98a91c12e2782de4927eba841be402be9160b7ca4e3f612106ad",
+    "size_bytes": 4401,
+    "url": "https://raw.githubusercontent.com/zimo528/dclaw-video-compose-artifacts/5acd3e7f23f9f3583d0addb151bcedca602fe2b4/leadgen_comic_drama/video_compose/0.1.0/artifact-f26e56f523fe98a9.zip"
+  },
+  "capability_id": "leadgen_comic_drama.video_compose",
+  "component_exports": [
+    {
+      "component_id": "ffmpeg",
+      "environment_variable": "DCLAW_COMPONENT_FFMPEG",
+      "export": "ffmpeg"
+    },
+    {
+      "component_id": "ffmpeg",
+      "environment_variable": "DCLAW_COMPONENT_FFPROBE",
+      "export": "ffprobe"
+    }
+  ],
+  "contract_version": "1",
+  "descriptor_version": "1",
+  "entrypoint": {
+    "arguments": [
+      "{package_root}/runner.py"
+    ],
+    "component_id": "python-runtime",
+    "export": "python"
+  },
+  "implementation_status": "release",
+  "limits": {
+    "max_concurrency": 1,
+    "max_disk_mib": 12288,
+    "max_memory_mib": 2048,
+    "max_output_bytes": 4294967296,
+    "max_runtime_seconds": 1800
+  },
+  "min_runner_version": "1.3.0",
+  "operating_systems": [
+    "windows-x64"
+  ],
+  "package_id": "leadgen_comic_drama.video_compose",
+  "package_version": "0.1.0",
+  "permissions": {
+    "browser": false,
+    "network_domains": [
+      "raw.githubusercontent.com"
+    ],
+    "processes": [
+      "python.exe",
+      "ffmpeg.exe",
+      "ffprobe.exe"
+    ],
+    "workspace": "task-only"
+  },
+  "public_components": [
+    {
+      "component_id": "ffmpeg",
+      "version": "N-128100-gceb466cbcd"
+    },
+    {
+      "component_id": "python-runtime",
+      "version": "3.12.14"
+    }
+  ],
+  "schemas": {
+    "checkpoint": {
+      "document": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "checkpoint_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkpoint_id",
+          "message"
+        ],
+        "type": "object"
+      },
+      "path": "checkpoint.schema.json",
+      "sha256": "f1daec8734c07487412920b9261b49157245395328d6cb3f41253d23aadcd6b1"
+    },
+    "input": {
+      "document": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "clip_order": {
+            "items": {
+              "pattern": "^clip_[0-9]{2}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 2,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "clip_order"
+        ],
+        "type": "object"
+      },
+      "path": "input.schema.json",
+      "sha256": "560de5c72bdcf820af7011b57af1909475a6ed52639d9cc5596b629a3b11426d"
+    },
+    "result": {
+      "document": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "clip_count": {
+            "maximum": 20,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "duration_seconds": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "height": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "output": {
+            "const": "render.mp4"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "size_bytes": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "output",
+          "clip_count",
+          "size_bytes",
+          "sha256",
+          "duration_seconds",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "path": "result.schema.json",
+      "sha256": "c1c70bdbcf4b56869ebd51530a74b3ac84d8ae82c366621e7af2d4fa3892386b"
+    }
+  },
+  "semantics": {
+    "cancellation": "Stop the child process and remove temporary files.",
+    "cleanup": "Keep declared outputs and remove task temporary files.",
+    "idempotency": "The same key and input return the same output.",
+    "recovery": "Retry from the original immutable input."
+  }
+}
