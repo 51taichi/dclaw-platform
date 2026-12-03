@@ -360,6 +360,21 @@ class SubmittedCardHost(CreatedCardHost):
         return await super().call(name, payload)
 
 
+class PreviousReleaseCardHost(Host):
+    def __init__(self, old_card_id):
+        super().__init__()
+        self.old_card_id = old_card_id
+
+    async def call(self, name, payload):
+        if name == "session.context":
+            self.calls.append((name, payload))
+            return {"session_id": "session-test", "interaction_receipts": []}
+        if name == "interaction.card.read/1" and payload["interaction_id"] == self.old_card_id:
+            self.calls.append((name, payload))
+            return {"contract": "interaction.card.read/1", "result": "not_found"}
+        return await super().call(name, payload)
+
+
 class SubmittedThenCreatedHost(SubmittedCardHost):
     def __init__(self, results, receipt, read_result, created_receipt, created_type="single_select"):
         super().__init__(results, receipt, read_result)
@@ -3943,6 +3958,57 @@ class RuntimeTest(unittest.TestCase):
         source = self.module._state_location(self.request.state_root, identity)
         source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         return source
+
+    def test_previous_release_script_card_is_replaced_without_confirming(self):
+        old_id = "interaction-" + "a" * 32
+        source = self._seed_pending_script_card(old_id)
+        state = json.loads(source.read_text(encoding="utf-8"))
+        workflow = self.module._workflow_module()
+        state["pending_cards"].pop("script")
+        state, version = workflow.propose(state, "script", "【场一】街角\n人物抬头。")
+        state = workflow.register_pending_card(state, "script", version, {
+            "state": "PENDING", "interaction_id": old_id, "interaction_revision": 2,
+        })
+        source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        self.request.normalized_input = {"messages": [{"role": "user", "content":
+            "确认当前版并查看分镜提纲"}]}
+        host = PreviousReleaseCardHost(old_id)
+        asyncio.run(self.module.create_runtime().handle(self.request, host))
+        staged = json.loads(next(self.request.transaction_root.glob("work-*.json")).read_text(encoding="utf-8"))
+        self.assertEqual(staged["confirmed"], {})
+        self.assertEqual(staged["revisions"]["storyboard"], [])
+        self.assertEqual(staged["pending_cards"]["script"]["version"], "v2")
+        self.assertNotEqual(staged["pending_cards"]["script"]["interaction_id"], old_id)
+        self.assertEqual([name for name, _ in host.calls].count("interaction.card.create/1"), 1)
+        self.assertFalse(any(name.startswith("aigc.") for name, _ in host.calls))
+        reply = next(payload["message"]["content"] for name, payload in host.calls
+                     if name == "runtime.complete")
+        self.assertIn("旧版本", reply)
+        self.assertEqual(json.loads(source.read_text(encoding="utf-8"))["confirmed"], {})
+
+    def test_previous_release_outline_card_is_replaced_without_storyboard(self):
+        old_id = "interaction-" + "b" * 32
+        source = self._seed_pending_script_card(old_id)
+        state = json.loads(source.read_text(encoding="utf-8"))
+        state["confirmed"]["script"] = "v1"
+        state["revisions"]["script"][-1]["content"] = "【场一】街角\n人物抬头。"
+        state["pending_cards"].pop("script")
+        state["pending_cards"]["interaction"] = {
+            "interaction_id": old_id, "interaction_revision": 1,
+            "task_key": "storyboard-outline",
+        }
+        source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        self.request.normalized_input = {"messages": [{"role": "user", "content":
+            "提纲可用，继续制作完整逐镜分镜"}]}
+        host = PreviousReleaseCardHost(old_id)
+        asyncio.run(self.module.create_runtime().handle(self.request, host))
+        staged = json.loads(next(self.request.transaction_root.glob("work-*.json")).read_text(encoding="utf-8"))
+        self.assertEqual(staged["confirmed"]["script"], "v1")
+        self.assertEqual(staged["revisions"]["storyboard"], [])
+        self.assertEqual(staged["pending_cards"]["interaction"]["task_key"], "storyboard-outline")
+        self.assertNotEqual(staged["pending_cards"]["interaction"]["interaction_id"], old_id)
+        self.assertEqual([name for name, _ in host.calls].count("interaction.card.create/1"), 1)
+        self.assertFalse(any(name.startswith("aigc.") for name, _ in host.calls))
 
     def test_verified_script_confirmation_updates_only_matching_version(self):
         card_id = "interaction-" + "b" * 32

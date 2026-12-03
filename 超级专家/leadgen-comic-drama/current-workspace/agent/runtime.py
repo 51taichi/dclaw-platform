@@ -491,6 +491,47 @@ def _awaiting_card_result(state, workflow):
             "stage": stage, "status": "awaiting_user"}
 
 
+async def _replace_previous_release_card(host, context, identity, state, workflow):
+    pending = state.get("pending_cards", {})
+    for stage in ("script", "storyboard", "interaction"):
+        card = pending.get(stage)
+        if not isinstance(card, dict):
+            continue
+        if stage == "interaction" and card.get("task_key") != "storyboard-outline":
+            continue
+        card_id = card.get("interaction_id")
+        if not isinstance(card_id, str):
+            continue
+        try:
+            read = await host.call("interaction.card.read/1", {"interaction_id": card_id})
+        except Exception:
+            continue
+        if read != {"contract": "interaction.card.read/1", "result": "not_found"}:
+            continue
+        current_stage = "script" if stage == "interaction" else stage
+        current = workflow.latest(state, current_stage)
+        if current is None or card.get("interaction_revision") != int(current["version"][1:]):
+            continue
+        if stage == "interaction" and state["confirmed"].get("script") != current["version"]:
+            continue
+        updated = copy.deepcopy(state)
+        updated["pending_cards"].pop(stage)
+        if stage == "interaction":
+            updated = await _offer_storyboard_outline(host, identity, updated, workflow)
+            reply = (_storyboard_outline(updated, workflow)
+                     + "\n原分镜提纲卡属于旧版本，请在新卡中重新选择。")
+        else:
+            updated, _ = await _offer_candidate_choice(
+                host, context, identity, updated, workflow, stage, current["version"],
+            )
+            reply = f"{STAGE_LABELS[stage]} {current['version']} 已保留。原选择卡属于旧版本，请在新卡中重新确认。"
+        await host.call("runtime.trace", {
+            "event": "agent.card.previous_release_replaced", "stage": current_stage,
+        })
+        return updated, current_stage, reply
+    return state, None, None
+
+
 def _created_aigc_binding(candidate, identity, content_revision):
     if not isinstance(candidate, dict) or not isinstance(candidate.get("text"), str):
         return None
@@ -2336,6 +2377,13 @@ class AgentRuntime:
             phase = "state_context"
             work_context = _current_work_context(state, workflow)
             submitted_card = _unprocessed_submission(context, identity, state)
+            replaced_card_stage = None
+            replaced_card_reply = None
+            if submitted_card is None:
+                phase = "card_read"
+                state, replaced_card_stage, replaced_card_reply = await _replace_previous_release_card(
+                    host, context, identity, state, workflow,
+                )
             model_messages = [
                 {"role": "system", "content": POLICY},
                 {"role": "system", "content": "Current work state (trusted): " + work_context},
@@ -2496,7 +2544,7 @@ class AgentRuntime:
                     "route": intake_action,
                 })
             semantic = {"action": "answer", "stage": None} if intake_action == "answer" else None
-            if (submitted_card is None and confirmation_request is None
+            if (submitted_card is None and replaced_card_stage is None and confirmation_request is None
                     and not (script_retry or design_retry or storyboard_retry or shot_requirements_retry
                              or selected_direction or tool_action)
                     and has_work):
@@ -2519,8 +2567,8 @@ class AgentRuntime:
             planned_retry = (script_retry or design_retry or storyboard_retry or shot_requirements_retry
                              or semantic is not None or not general_tool_loop)
             attempts = (1, 2) if planned_retry else (1,)
-            state_dirty = recovered_binding or stale_card_cleared
-            if submitted_card is None:
+            state_dirty = recovered_binding or stale_card_cleared or replaced_card_stage is not None
+            if submitted_card is None and replaced_card_stage is None:
                 new_limits = _explicit_shot_limits(user_text)
                 if any(value is not None for value in new_limits.values()):
                     state["shot_limits"] = {**(state.get("shot_limits") or {}),
@@ -2530,6 +2578,7 @@ class AgentRuntime:
             await host.call("runtime.trace", {
                 "event": "agent.turn.route", "route": (
                     "card_status" if submitted_card is not None else
+                    "card_release_recovery" if replaced_card_stage is not None else
                     "confirmation" if confirmation_request is not None else
                     "local_image_compose" if tool_action == "local_image_compose" else
                     "aigc_assets_localize" if tool_action == "aigc_assets_localize" else
@@ -3285,6 +3334,9 @@ class AgentRuntime:
                         state_dirty = True
                         result = {"reply": "这张卡已失效，当前作品未改动。",
                                   "stage": current_stage, "status": "blocked"}
+            elif replaced_card_stage is not None:
+                result = {"reply": replaced_card_reply, "stage": replaced_card_stage,
+                          "status": "awaiting_user"}
             elif tool_action == "existing_video_script_select":
                 current_stage = next((name for name in reversed(workflow.STAGES)
                                       if workflow.latest(state, name) is not None), "brief")
