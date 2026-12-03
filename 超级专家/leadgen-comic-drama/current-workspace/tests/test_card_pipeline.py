@@ -96,7 +96,9 @@ class CardPipelineTests(unittest.TestCase):
                  "binding": {"installation_id": "install-test", "conversation_id": "task-test",
                              "agent_task_id": "interaction-task-" + "b" * 32},
                  "task_key": "script-approval", "interaction_revision": 2,
-                 "component_type": "single_select", "input_policy": "card_only", "card": card,
+                 "component_type": "single_select", "input_policy": "card_only",
+                 "card": {**card, "supplement": {"enabled": True, "required": False,
+                                                  "answer_mode": "note"}},
                  "status": "PENDING", "version": 1,
                  "transitions": [{"event_id": "create-test", "action": "create", "to_status": "PENDING"}]},
                  "receipt": receipt}
@@ -119,6 +121,7 @@ class CardPipelineTests(unittest.TestCase):
         self.assertEqual(host.calls[-1][1]["request"]["input_policy"], "card_only")
         self.assertTrue(host.calls[-1][1]["request"]["card"]["supplement"]["enabled"])
         self.assertFalse(host.calls[-1][1]["request"]["card"]["supplement"]["required"])
+        self.assertEqual(host.calls[-1][1]["request"]["card"]["supplement"]["answer_mode"], "note")
         result["receipt"] = {**receipt, "event_id": "wrong-event"}
         bad_host = FakeHost([{"text": json.dumps(draft, ensure_ascii=False)},
                              LIVE_CATALOG, result])
@@ -126,6 +129,54 @@ class CardPipelineTests(unittest.TestCase):
             asyncio.run(pipeline.create_card(bad_host, [{"role": "user", "content": "确认"}],
                                              {}, identity, expected, record))
         self.assertEqual(caught.exception.category, "card_create_invalid")
+        result["receipt"] = receipt
+        result["interaction"]["card"]["supplement"]["answer_mode"] = "choice"
+        mismatched_host = FakeHost([{"text": json.dumps(draft, ensure_ascii=False)},
+                                    LIVE_CATALOG, result])
+        with self.assertRaises(pipeline.CardPipelineError) as caught:
+            asyncio.run(pipeline.create_card(mismatched_host,
+                                             [{"role": "user", "content": "确认"}],
+                                             {}, identity, expected, record))
+        self.assertEqual(caught.exception.category, "card_create_invalid")
+
+    def test_revision_card_allows_supplement_as_choice(self):
+        identity = {"installation_id": "install-test", "session_id": "task-test"}
+        expected = {"task_key": "script-revision-details", "interaction_revision": 2,
+                    "component_type": "single_select", "answer_kind": "one_choice",
+                    "required_option_ids": ["revise-1", "keep"]}
+        card = {"title": "如何修改？", "options": [
+            {"id": "revise-1", "text": "缩短剧情"}, {"id": "keep", "text": "保留当前稿"}]}
+        card_id = "interaction-" + "a" * 32
+        receipt = {"contract": "interaction.card.receipt/1", "action": "created",
+                   "event_id": "create-test", "interaction_id": card_id,
+                   "installation_id": "install-test", "conversation_id": "task-test",
+                   "task_key": expected["task_key"], "interaction_revision": 2,
+                   "version": 1, "status": "PENDING", "answer_sha256": None}
+        result = {"interaction": {"interaction_id": card_id,
+                  "binding": {"installation_id": "install-test", "conversation_id": "task-test",
+                              "agent_task_id": "interaction-task-" + "b" * 32},
+                  "task_key": expected["task_key"], "interaction_revision": 2,
+                  "component_type": "single_select", "input_policy": "card_only",
+                  "card": {**card, "supplement": {"enabled": True, "required": False,
+                                                   "answer_mode": "choice"}},
+                  "status": "PENDING", "version": 1,
+                  "transitions": [{"event_id": "create-test", "action": "create",
+                                   "to_status": "PENDING"}]},
+                  "receipt": receipt}
+        draft = {"reply": "当前稿待修改", "fallback_reply": "请提供一项修改意见。",
+                 "interaction": {"task_key": expected["task_key"],
+                                 "component_type": "single_select", "card": card}}
+        host = FakeHost([{"text": json.dumps(draft, ensure_ascii=False)},
+                         LIVE_CATALOG, result])
+
+        async def record(category, attempt):
+            self.fail(f"unexpected failure: {category}/{attempt}")
+
+        self.assertEqual(asyncio.run(pipeline.create_card(
+            host, [{"role": "user", "content": "修改"}], {}, identity, expected, record
+        )), receipt)
+        self.assertEqual(host.calls[-1][1]["request"]["card"]["supplement"]["answer_mode"],
+                         "choice")
 
     def test_operation_key_is_stable_within_task_and_distinct_across_tasks(self):
         expected = {"task_key": "brief-service-type", "interaction_revision": 1}

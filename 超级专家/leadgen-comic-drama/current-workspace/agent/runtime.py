@@ -2558,9 +2558,7 @@ class AgentRuntime:
                     })
                     answer = _verified_card(
                         read, submitted_card, identity,
-                        allow_text_only=submitted_card["task_key"] in {
-                            "brief-start-source", "brief-source-material",
-                            "script-revision-details", "storyboard-revision-details"},
+                        allow_text_only=submitted_card["task_key"] in _card_pipeline_module().TEXT_ONLY_TASK_KEYS,
                     )
                 except CandidateError as exc:
                     await _trace_failure(host, phase, exc.category, attempt)

@@ -222,6 +222,7 @@
             }
           ],
           "supplement": {
+            "answer_mode": "choice",
             "enabled": true,
             "required": false
           },
@@ -343,6 +344,15 @@
                 "default": false,
                 "title": "Enabled",
                 "type": "boolean"
+              },
+              "answer_mode": {
+                "default": "note",
+                "enum": [
+                  "note",
+                  "choice"
+                ],
+                "title": "Answer Mode",
+                "type": "string"
               },
               "label": {
                 "default": "补充信息",

@@ -19,6 +19,11 @@ OPENING_OPTION_TEXTS = {
     "example": "还没想好，先做虚构示例",
 }
 
+TEXT_ONLY_TASK_KEYS = frozenset({
+    "brief-start-source", "brief-source-material",
+    "script-revision-details", "storyboard-revision-details",
+})
+
 
 class CardPipelineError(ValueError):
     def __init__(self, category, detail="", fallback_text=""):
@@ -278,6 +283,10 @@ async def create_card(host, business_messages, trusted_state, identity, expected
         supplement = copy.deepcopy(card_example["supplement"])
         supplement["enabled"] = True
         supplement["required"] = False
+        if component_type == "single_select":
+            supplement["answer_mode"] = (
+                "choice" if expected["task_key"] in TEXT_ONLY_TASK_KEYS else "note"
+            )
         supplement["label"] = ("后期要求" if expected["task_key"] == "postproduction-next-step"
                                else "补充信息")
         supplement["placeholder"] = (
@@ -309,6 +318,13 @@ async def create_card(host, business_messages, trusted_state, identity, expected
     try:
         validate_live_schema(normalized, component["schema"])
         semantics(normalized, expected)
+        requested_supplement = request["card"].get("supplement")
+        if isinstance(requested_supplement, dict):
+            normalized_supplement = normalized.get("supplement")
+            if (not isinstance(normalized_supplement, dict)
+                    or normalized_supplement.get("answer_mode", "note")
+                    != requested_supplement.get("answer_mode", "note")):
+                raise ValueError("supplement answer mode changed")
         if expected["task_key"] == "brief-start-source" and any(
             option["text"] != OPENING_OPTION_TEXTS[option["id"]]
             for option in normalized["options"]
