@@ -360,21 +360,6 @@ class SubmittedCardHost(CreatedCardHost):
         return await super().call(name, payload)
 
 
-class PreviousReleaseCardHost(Host):
-    def __init__(self, old_card_id):
-        super().__init__()
-        self.old_card_id = old_card_id
-
-    async def call(self, name, payload):
-        if name == "session.context":
-            self.calls.append((name, payload))
-            return {"session_id": "session-test", "interaction_receipts": []}
-        if name == "interaction.card.read/1" and payload["interaction_id"] == self.old_card_id:
-            self.calls.append((name, payload))
-            return {"contract": "interaction.card.read/1", "result": "not_found"}
-        return await super().call(name, payload)
-
-
 class SubmittedThenCreatedHost(SubmittedCardHost):
     def __init__(self, results, receipt, read_result, created_receipt, created_type="single_select"):
         super().__init__(results, receipt, read_result)
@@ -3959,7 +3944,7 @@ class RuntimeTest(unittest.TestCase):
         source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         return source
 
-    def test_previous_release_script_card_is_replaced_without_confirming(self):
+    def test_previous_release_script_card_confirms_using_trusted_receipt(self):
         old_id = "interaction-" + "a" * 32
         source = self._seed_pending_script_card(old_id)
         state = json.loads(source.read_text(encoding="utf-8"))
@@ -3970,23 +3955,39 @@ class RuntimeTest(unittest.TestCase):
             "state": "PENDING", "interaction_id": old_id, "interaction_revision": 2,
         })
         source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        receipt, read = submitted_card_fixture(
+            self.request, card_id=old_id, task_key="script-approval",
+            revision=2, option_id="confirm_continue",
+            option_text="确认当前版并查看分镜提纲",
+        )
+        receipt["installation_id"] = "previous-installation"
+        read["submission_receipt"]["installation_id"] = "previous-installation"
+        next_card = {**receipt, "action": "created", "status": "PENDING",
+                     "answer_sha256": None, "event_id": "event-new-outline",
+                     "interaction_id": "interaction-" + "c" * 32,
+                     "installation_id": self.request.installation_id,
+                     "version": 1,
+                     "task_key": "storyboard-outline"}
         self.request.normalized_input = {"messages": [{"role": "user", "content":
             "确认当前版并查看分镜提纲"}]}
-        host = PreviousReleaseCardHost(old_id)
+        host = SubmittedThenCreatedHost([{"text": ""}], receipt, read, next_card)
         asyncio.run(self.module.create_runtime().handle(self.request, host))
         staged = json.loads(next(self.request.transaction_root.glob("work-*.json")).read_text(encoding="utf-8"))
-        self.assertEqual(staged["confirmed"], {})
+        self.assertEqual(staged["confirmed"]["script"], "v2")
         self.assertEqual(staged["revisions"]["storyboard"], [])
-        self.assertEqual(staged["pending_cards"]["script"]["version"], "v2")
-        self.assertNotEqual(staged["pending_cards"]["script"]["interaction_id"], old_id)
+        self.assertNotIn("script", staged["pending_cards"])
+        self.assertIn("interaction", staged["pending_cards"],
+                      [(name, payload) for name, payload in host.calls
+                       if name in {"runtime.complete", "runtime.trace", "interaction.card.create/1"}])
+        self.assertEqual(staged["pending_cards"]["interaction"]["task_key"], "storyboard-outline")
         self.assertEqual([name for name, _ in host.calls].count("interaction.card.create/1"), 1)
         self.assertFalse(any(name.startswith("aigc.") for name, _ in host.calls))
         reply = next(payload["message"]["content"] for name, payload in host.calls
                      if name == "runtime.complete")
-        self.assertIn("旧版本", reply)
+        self.assertIn("剧本 v2 已确认", reply)
         self.assertEqual(json.loads(source.read_text(encoding="utf-8"))["confirmed"], {})
 
-    def test_previous_release_outline_card_is_replaced_without_storyboard(self):
+    def test_previous_release_outline_card_can_be_consumed(self):
         old_id = "interaction-" + "b" * 32
         source = self._seed_pending_script_card(old_id)
         state = json.loads(source.read_text(encoding="utf-8"))
@@ -3998,17 +3999,44 @@ class RuntimeTest(unittest.TestCase):
             "task_key": "storyboard-outline",
         }
         source.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        receipt, read = submitted_card_fixture(
+            self.request, card_id=old_id, task_key="storyboard-outline",
+            option_id="hold", option_text="暂时保留剧本",
+        )
+        receipt["installation_id"] = "previous-installation"
+        read["submission_receipt"]["installation_id"] = "previous-installation"
         self.request.normalized_input = {"messages": [{"role": "user", "content":
-            "提纲可用，继续制作完整逐镜分镜"}]}
-        host = PreviousReleaseCardHost(old_id)
+            "暂时保留剧本"}]}
+        host = SubmittedCardHost([{"text": "模型不应调用"}], receipt, read)
         asyncio.run(self.module.create_runtime().handle(self.request, host))
         staged = json.loads(next(self.request.transaction_root.glob("work-*.json")).read_text(encoding="utf-8"))
         self.assertEqual(staged["confirmed"]["script"], "v1")
         self.assertEqual(staged["revisions"]["storyboard"], [])
-        self.assertEqual(staged["pending_cards"]["interaction"]["task_key"], "storyboard-outline")
-        self.assertNotEqual(staged["pending_cards"]["interaction"]["interaction_id"], old_id)
-        self.assertEqual([name for name, _ in host.calls].count("interaction.card.create/1"), 1)
+        self.assertNotIn("interaction", staged["pending_cards"])
+        self.assertEqual([name for name, _ in host.calls].count("interaction.card.create/1"), 0)
         self.assertFalse(any(name.startswith("aigc.") for name, _ in host.calls))
+
+    def test_unbound_previous_release_receipt_is_not_actionable(self):
+        identity = {"installation_id": self.request.installation_id,
+                    "user_id": self.request.user_id, "session_id": self.request.session_id}
+        state = self.module._workflow_module().new_state(identity)
+        receipt = {"contract": "interaction.card.receipt/1", "action": "submitted",
+                   "status": "SUBMITTED", "installation_id": "previous-installation",
+                   "conversation_id": self.request.session_id,
+                   "interaction_id": "interaction-" + "d" * 32,
+                   "event_id": "old-event", "task_key": "script-approval",
+                   "interaction_revision": 1}
+        self.assertIsNone(self.module._unprocessed_submission(
+            {"interaction_receipts": [receipt]}, identity, state,
+        ))
+
+    def test_previous_release_receipt_requires_matching_read_installation(self):
+        identity = {"installation_id": self.request.installation_id,
+                    "user_id": self.request.user_id, "session_id": self.request.session_id}
+        receipt, read = submitted_card_fixture(self.request)
+        receipt["installation_id"] = "previous-installation"
+        with self.assertRaises(self.module.CandidateError):
+            self.module._verified_card(read, receipt, identity)
 
     def test_verified_script_confirmation_updates_only_matching_version(self):
         card_id = "interaction-" + "b" * 32
