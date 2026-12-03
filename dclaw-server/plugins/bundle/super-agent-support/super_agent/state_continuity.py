@@ -325,9 +325,20 @@ def _has_missing_revisions(source: dict[str, Any], target: dict[str, Any]) -> bo
         if (
             isinstance(old_versions, list)
             and (not isinstance(new_versions, list)
-                 or new_versions[:len(old_versions)] != old_versions)
+                 or len(new_versions) < len(old_versions))
         ):
             return True
+        if not isinstance(old_versions, list):
+            continue
+        for previous, current in zip(old_versions, new_versions):
+            if previous == current:
+                continue
+            if (not isinstance(previous, dict) or not isinstance(current, dict)
+                    or previous.get("status") != "candidate"
+                    or current.get("status") != "confirmed"
+                    or {field: value for field, value in previous.items() if field != "status"}
+                    != {field: value for field, value in current.items() if field != "status"}):
+                return True
     return False
 
 

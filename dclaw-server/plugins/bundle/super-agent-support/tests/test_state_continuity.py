@@ -506,6 +506,29 @@ def test_concurrent_resume_commits_once(tmp_path):
     ]
 
 
+def test_confirmed_revision_remains_resumable_after_migration(tmp_path):
+    sealed, storage, record, repository, grants, source_file = setup_chain(tmp_path)
+    source = json.loads(source_file.read_text(encoding="utf-8"))
+    source["revisions"]["script"][-1]["status"] = "candidate"
+    source_file.write_text(json.dumps(source), encoding="utf-8")
+    assert resume(sealed, storage, record, repository, grants[1])["status"] == "committed"
+    target_file = continuity._only_state_file(
+        continuity._state_dir(storage, "installation-1", "task"),
+    )
+    target = json.loads(target_file.read_text(encoding="utf-8"))
+    target["revisions"]["script"][-1]["status"] = "confirmed"
+    target["confirmed"] = {"script": "v3"}
+    target_file.write_text(json.dumps(target), encoding="utf-8")
+
+    assert resume(sealed, storage, record, repository, grants[1])["status"] == "already_migrated"
+    assert json.loads(target_file.read_text(encoding="utf-8")) == target
+
+    target["revisions"]["script"][-1]["content"] = "different content"
+    target_file.write_text(json.dumps(target), encoding="utf-8")
+    with pytest.raises(continuity.StateContinuityError, match="state_target_conflict"):
+        resume(sealed, storage, record, repository, grants[1])
+
+
 def test_incompatible_contract_and_existing_target_fail_closed(tmp_path):
     sealed, storage, record, repository, grants, _ = setup_chain(tmp_path)
     descriptor = sealed / "releases" / "comic" / "release-1" / "agent" / "state-contract.json"
