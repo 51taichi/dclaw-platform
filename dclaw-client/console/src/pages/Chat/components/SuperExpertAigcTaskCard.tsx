@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CircleCheck,
+  Download,
   ExternalLink,
   RotateCcw,
   Trash2,
@@ -9,6 +10,8 @@ import {
 import { buildAigcTaskRoute } from "../routeSession";
 import styles from "./SuperExpertAigcTaskCard.module.less";
 import type { RuntimeEvent } from "../../../api/modules/runtimeEvents";
+import { getDesktopRuntime } from "../../../desktop/runtime";
+import { useAgentStore } from "../../../stores/agentStore";
 
 export type SuperExpertAigcTaskStatus =
   | "WAITING_TO_START"
@@ -112,15 +115,46 @@ export function SuperExpertAigcTaskCard({
   compact = false,
   emphasized = false,
   onDelete,
+  agentId,
+  onTransfer,
 }: {
   projection: SuperExpertAigcTaskCardProjection;
   onCommand: (command: "resume", materialTaskId: string) => Promise<void>;
   compact?: boolean;
   emphasized?: boolean;
   onDelete?: (materialTaskId: string) => Promise<void>;
+  agentId?: string;
+  onTransfer?: (materialTaskId: string) => Promise<void>;
 }) {
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const [windowsDesktop, setWindowsDesktop] = useState(false);
+  const localCapable = useAgentStore((state) =>
+    state.agents.some(
+      (agent) =>
+        agent.id === agentId &&
+        agent.declared_capabilities?.includes("local.execution.session/1"),
+    ),
+  );
+  useEffect(() => {
+    let active = true;
+    void getDesktopRuntime()
+      .then((runtime) => {
+        if (active) setWindowsDesktop(runtime?.platform === "windows");
+      })
+      .catch(() => {
+        if (active) setWindowsDesktop(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const canTransfer =
+    projection.status === "ACCEPTED" &&
+    windowsDesktop &&
+    localCapable &&
+    !!onTransfer;
   const actionInFlight = useRef(false);
   const label = actionLabel(projection.status);
   const route = buildAigcTaskRoute(projection.materialTaskId);
@@ -144,6 +178,15 @@ export function SuperExpertAigcTaskCard({
       actionInFlight.current = false;
       setSubmitting(false);
       throw error;
+    }
+  };
+  const transfer = async () => {
+    if (!onTransfer || transferring) return;
+    setTransferring(true);
+    try {
+      await onTransfer(projection.materialTaskId);
+    } finally {
+      setTransferring(false);
     }
   };
 
@@ -216,6 +259,18 @@ export function SuperExpertAigcTaskCard({
             {content}
           </a>
         )}
+        {canTransfer ? (
+          <button
+            type="button"
+            className={styles.transferButton}
+            aria-label="传到本机继续编辑"
+            title="传到本机继续编辑"
+            disabled={transferring}
+            onClick={() => void transfer()}
+          >
+            <Download size={15} />
+          </button>
+        ) : null}
       </section>
     );
   }
@@ -265,6 +320,17 @@ export function SuperExpertAigcTaskCard({
       {instruction ? <p className={styles.instruction}>{instruction}</p> : null}
       <div className={styles.footer}>
         <span className={styles.kind}>AIGC 工作流</span>
+        {canTransfer ? (
+          <button
+            type="button"
+            className={styles.transferButton}
+            disabled={transferring}
+            onClick={() => void transfer()}
+          >
+            <Download size={15} />
+            传到本机继续编辑
+          </button>
+        ) : null}
         {label ? (
           <button
             type="button"

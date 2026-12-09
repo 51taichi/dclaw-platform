@@ -175,7 +175,7 @@ describe("conversation card status refresh", () => {
     );
     await screen.findByText("制作中");
     fireEvent.focus(window);
-    expect(await screen.findByText("已审核")).toBeInTheDocument();
+    expect(await screen.findByText("已完成")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /查看成果/ })).toHaveAttribute(
       "href",
       "/aigc-studio?task=m1",

@@ -50,9 +50,13 @@ function mergeCards(
 export function SuperExpertAigcCards({
   conversationId,
   watchForNewCards = false,
+  agentId,
+  onTransfer,
 }: {
   conversationId: string;
   watchForNewCards?: boolean;
+  agentId?: string;
+  onTransfer?: (materialTaskId: string) => Promise<void>;
 }) {
   const navigate = useNavigate();
   const listId = useId();
@@ -230,6 +234,8 @@ export function SuperExpertAigcCards({
           <SuperExpertAigcTaskCard
             key={projection.materialTaskId}
             projection={projection}
+            agentId={agentId}
+            onTransfer={onTransfer}
             compact={!expanded}
             emphasized={introducedTaskId === projection.materialTaskId}
             onDelete={async (materialTaskId) => {

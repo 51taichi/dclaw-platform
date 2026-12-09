@@ -161,6 +161,17 @@
 .card.compact .compactEntry {
   padding-right: 40px;
 }
+.card.compact:has(.transferButton) .compactEntry {
+  padding-right: 72px;
+}
+.card.compact .transferButton {
+  position: absolute;
+  top: 8px;
+  right: 40px;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
 .heading {
   padding-right: 28px;
 }
@@ -293,8 +304,13 @@
 }
 .footer {
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
+}
+.card:not(.compact) .footer .transferButton {
+  order: 3;
+  width: 100%;
 }
 .kind {
   font-size: 11px;
@@ -320,6 +336,25 @@
   color: #315efb;
   background: rgba(49, 94, 251, 0.08);
 }
+.transferButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ant-color-border-secondary, #e2e8f0);
+  border-radius: 6px;
+  color: var(--ant-color-text, #1e293b);
+  background: var(--ant-color-bg-container, #fff);
+  font-size: 11px;
+  cursor: pointer;
+}
+.transferButton:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 [data-task-status="ACCEPTED"] .resultLink {
   color: #15803d;
   background: rgba(22, 163, 74, 0.08);
@@ -331,6 +366,7 @@
 .action:focus-visible,
 .compactEntry:focus-visible,
 .resultLink:focus-visible,
+.transferButton:focus-visible,
 .list:focus-visible {
   outline: 2px solid #315efb;
   outline-offset: 2px;

@@ -1,11 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAgentStore } from "../../../stores/agentStore";
 import {
   projectSuperExpertAigcCards,
   SuperExpertAigcTaskCard,
   type SuperExpertAigcTaskCardProjection,
 } from "./SuperExpertAigcTaskCard";
+
+const getDesktopRuntime = vi.hoisted(() => vi.fn());
+vi.mock("../../../desktop/runtime", () => ({ getDesktopRuntime }));
 
 const labels: Record<SuperExpertAigcTaskCardProjection["status"], string> = {
   WAITING_TO_START: "等待开始",
@@ -32,6 +36,73 @@ function projection(
 }
 
 describe("SuperExpertAigcTaskCard", () => {
+  beforeEach(() => {
+    getDesktopRuntime.mockResolvedValue(null);
+    useAgentStore.setState({ agents: [] });
+  });
+
+  it("offers optional transfer only for a capable expert on Windows desktop", async () => {
+    getDesktopRuntime.mockResolvedValue({ platform: "windows" });
+    useAgentStore.setState({
+      agents: [
+        {
+          id: "expert-1",
+          name: "Expert",
+          description: "",
+          enabled: true,
+          declared_capabilities: ["local.execution.session/1"],
+        },
+      ],
+    });
+    const onTransfer = vi.fn().mockResolvedValue(undefined);
+    render(
+      <SuperExpertAigcTaskCard
+        projection={projection("ACCEPTED")}
+        agentId="expert-1"
+        onCommand={vi.fn()}
+        onTransfer={onTransfer}
+      />,
+    );
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: "传到本机继续编辑",
+      }),
+    );
+    expect(onTransfer).toHaveBeenCalledWith("task-1");
+    expect(screen.getByRole("link", { name: "查看成果" })).toBeInTheDocument();
+  });
+
+  it.each([null, { platform: "macos" }, { platform: "windows" }])(
+    "hides transfer when the desktop or capability gate is not met: %s",
+    async (runtime) => {
+      getDesktopRuntime.mockResolvedValue(runtime);
+      if (runtime?.platform !== "windows") {
+        useAgentStore.setState({
+          agents: [
+            {
+              id: "expert-1",
+              name: "Expert",
+              description: "",
+              enabled: true,
+              declared_capabilities: ["local.execution.session/1"],
+            },
+          ],
+        });
+      }
+      render(
+        <SuperExpertAigcTaskCard
+          projection={projection("ACCEPTED")}
+          agentId="expert-1"
+          onCommand={vi.fn()}
+          onTransfer={vi.fn()}
+        />,
+      );
+      await waitFor(() => expect(getDesktopRuntime).toHaveBeenCalled());
+      expect(
+        screen.queryByRole("button", { name: "传到本机继续编辑" }),
+      ).not.toBeInTheDocument();
+    },
+  );
   it("has one entry while producing, not a duplicate workflow link", () => {
     render(
       <SuperExpertAigcTaskCard

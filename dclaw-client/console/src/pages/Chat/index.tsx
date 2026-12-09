@@ -2121,6 +2121,21 @@ export default function ChatPage({ isClawMode }: { isClawMode?: boolean }) {
                   <SuperExpertAigcTaskCard
                     key={projection.materialTaskId}
                     projection={projection}
+                    agentId={identityAgentId}
+                    onTransfer={async (materialTaskId) => {
+                      try {
+                        const submit = chatRef.current?.input.submit;
+                        if (!submit)
+                          throw new Error("conversation unavailable");
+                        await (submit as any)({
+                          query: `将已生成素材传到本机：${materialTaskId}`,
+                        });
+                      } catch {
+                        message.error(
+                          "会话尚未就绪，素材未开始传输，请稍后重试",
+                        );
+                      }
+                    }}
                     onCommand={async (_, materialTaskId) => {
                       if (!projection.installationId || !projection.binding) {
                         throw new Error("AIGC task binding is unavailable");
