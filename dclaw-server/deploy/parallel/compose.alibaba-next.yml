@@ -1,0 +1,112 @@
+name: dclaw-next
+
+services:
+  dclaw-next-postgres:
+    image: postgres:16-alpine
+    container_name: dclaw-next-postgres
+    restart: unless-stopped
+    env_file:
+      - ./postgres.env
+    volumes:
+      - /opt/dclaw-next/postgres:/var/lib/postgresql/data
+    networks:
+      - dclaw-next-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qwenpaw -d qwenpaw"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  dclaw-next-redis:
+    image: redis:7-alpine
+    container_name: dclaw-next-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - /opt/dclaw-next/redis:/data
+    networks:
+      - dclaw-next-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  dclaw-server:
+    image: dclaw-server:monorepo-4607ed36
+    container_name: dclaw-next-server
+    restart: unless-stopped
+    env_file:
+      - ./next.env
+    environment:
+      QWENPAW_ENABLED_CHANNELS: console
+      QWENPAW_PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
+      AIGC_STUDIO_PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
+      PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
+      DCLAW_SUPER_AGENT_SANDBOX_SOCKET: /app/working/super-agent-sandbox/runtime.sock
+    volumes:
+      - /opt/dclaw-next/data:/app/working
+      - /opt/dclaw-next/secrets:/app/working.secret
+      - /opt/dclaw-next/backups:/app/working.backups
+      - /opt/dclaw-updates:/opt/dclaw-updates:ro
+    depends_on:
+      dclaw-next-postgres:
+        condition: service_healthy
+      dclaw-next-redis:
+        condition: service_healthy
+    networks:
+      - dclaw-next-net
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8088/api/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  dclaw-console:
+    image: dclaw-console:monorepo-32e7c174
+    container_name: dclaw-next-console
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:19088:5173
+    depends_on:
+      dclaw-server:
+        condition: service_healthy
+    networks:
+      - dclaw-next-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5173/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  dclaw-super-agent-sandbox:
+    image: dclaw-super-agent-sandbox:ec-20261202
+    container_name: dclaw-next-super-agent-sandbox
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - seccomp:unconfined
+      - apparmor:unconfined
+      - no-new-privileges:true
+    volumes:
+      - /opt/dclaw-next/data/plugins:/app/working/plugins:ro
+      - /opt/dclaw-next/data/sealed_agents:/app/working/sealed_agents:ro
+      - /opt/dclaw-next/data/workspace_runtime_state:/app/working/workspace_runtime_state:rw
+      - /opt/dclaw-next/data/super-agent-sandbox:/app/working/super-agent-sandbox:rw
+    entrypoint: /usr/bin/python3
+    command:
+      - /app/working/plugins/dclaw.super-agent-support/super_agent/public_sandbox_server.py
+      - --socket
+      - /app/working/super-agent-sandbox/runtime.sock
+      - --shared-root
+      - /app/working
+
+networks:
+  dclaw-next-net:
+    name: dclaw-next-net
