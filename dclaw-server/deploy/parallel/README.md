@@ -30,6 +30,14 @@ reloads Nginx, and restores the previous site if validation fails. It changes
 only the main `location /` proxy target; other hosted applications and SSL
 locations stay in the same site file.
 
+The staged Compose file deliberately sets `QWENPAW_ENABLED_CHANNELS=console`
+and the public base URL to localhost. The `new` switch refuses this staged
+configuration. Before formal cutover, configure the new Server's public URL as
+`https://dclaw.deepmega.cn`, enable the required channels without allowing
+both stacks to consume the same external work, restart only the new Server,
+and verify account, model, Super Agent, local gateway, and critical workflows.
+The `old` switch remains available for immediate routing rollback.
+
 Nginx reloads gracefully, but existing WebSocket connections and in-flight
 tasks may finish on the previous stack. The two databases do not synchronize:
 conversation, billing, task, and asset changes after a switch require the

@@ -18,7 +18,7 @@ SITE = """server {
 """
 
 
-def run_switch(tmp_path: Path, mode: str, *, fail_validation: bool = False):
+def run_switch(tmp_path: Path, mode: str, *, fail_validation: bool = False, staged: bool = False):
     site = tmp_path / "dclaw"
     if not site.exists():
         site.write_text(SITE)
@@ -27,6 +27,14 @@ def run_switch(tmp_path: Path, mode: str, *, fail_validation: bool = False):
     for name, source in {
         "id": "#!/bin/sh\necho 0\n",
         "flock": "#!/bin/sh\nexit 0\n",
+        "docker": (
+            "#!/bin/sh\n"
+            'case "$*" in\n'
+            '  *QWENPAW_PUBLIC_BASE_URL*) if [ "$STAGED" = 1 ]; then '
+            'echo http://127.0.0.1:19088; else echo https://dclaw.deepmega.cn; fi ;;\n'
+            '  *QWENPAW_ENABLED_CHANNELS*) if [ "$STAGED" = 1 ]; then echo console; fi ;;\n'
+            "esac\n"
+        ),
         "curl": (
             "#!/bin/sh\n"
             'case "$*" in\n'
@@ -53,6 +61,7 @@ def run_switch(tmp_path: Path, mode: str, *, fail_validation: bool = False):
         "DCLAW_SWITCH_BACKUP_DIR": str(tmp_path / "backups"),
         "DCLAW_SWITCH_LOCK": str(tmp_path / "switch.lock"),
         "NGINX_FAIL_ONCE": str(fail_once),
+        "STAGED": "1" if staged else "0",
     }
     result = subprocess.run(["bash", str(SCRIPT), mode], env=env, capture_output=True, text=True)
     return result, site
@@ -78,3 +87,10 @@ def test_failed_nginx_validation_restores_old_site(tmp_path):
     failed, site = run_switch(tmp_path, "new", fail_validation=True)
     assert failed.returncode != 0
     assert site.read_text() == SITE
+
+
+def test_staged_console_only_stack_cannot_receive_formal_traffic(tmp_path):
+    refused, site = run_switch(tmp_path, "new", staged=True)
+    assert refused.returncode != 0
+    assert site.read_text() == SITE
+    assert not (tmp_path / "backups").exists()

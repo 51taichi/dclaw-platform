@@ -57,6 +57,16 @@ fi
 curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$target_port/" >/dev/null
 curl --fail --silent --show-error --max-time 10 "http://127.0.0.1:$target_port/api/version" >/dev/null
 if test "$target_port" = 19088; then
+  public_url=$(docker exec dclaw-next-server printenv QWENPAW_PUBLIC_BASE_URL)
+  channels=$(docker exec dclaw-next-server printenv QWENPAW_ENABLED_CHANNELS)
+  test "$public_url" = https://dclaw.deepmega.cn || {
+    echo "new stack public URL is not configured for the formal domain" >&2
+    exit 1
+  }
+  test "$channels" != console || {
+    echo "new stack is still restricted to the console channel" >&2
+    exit 1
+  }
   health=$(curl --fail --silent --show-error --max-time 10 \
     http://127.0.0.1:19088/api/health/ready)
   python3 - "$health" <<'PY'
