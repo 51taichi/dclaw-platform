@@ -345,8 +345,8 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
                 for block in item.content
                 if _block_type(block) == "thinking"
             )
-            text.add(item_text)
-            thinking.add(item_thinking)
+            text.add(item_text, is_last=item.is_last)
+            thinking.add(item_thinking, is_last=item.is_last)
             current_tools = [
                 deepcopy(block)
                 for block in item.content
@@ -450,10 +450,13 @@ class _FragmentAccumulator:
         self.value = ""
         self._mode: str | None = None
 
-    def add(self, fragment: str) -> None:
+    def add(self, fragment: str, *, is_last: bool = False) -> None:
         if not fragment:
             return
         if not self.value:
+            self.value = fragment
+            return
+        if is_last and fragment.startswith(self.value):
             self.value = fragment
             return
         if self._mode is None:

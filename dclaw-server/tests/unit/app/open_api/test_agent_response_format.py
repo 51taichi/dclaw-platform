@@ -263,6 +263,43 @@ async def test_agentscope2_typed_text_blocks_are_returned_as_typed_text():
 
 
 @pytest.mark.asyncio
+async def test_final_full_snapshot_does_not_duplicate_streamed_deltas():
+    inner = StreamingRecordingModel([
+        [
+            ChatResponse(
+                content=[TextBlock(text='{"answer":')],
+                is_last=False,
+            ),
+            ChatResponse(
+                content=[TextBlock(text='"ok"}')],
+                is_last=False,
+            ),
+            ChatResponse(
+                content=[TextBlock(text='{"answer":"ok"}')],
+                is_last=True,
+            ),
+        ],
+    ])
+    model = OpenApiAgentResponseFormatModel(
+        inner,
+        response_format={"type": "json_object"},
+    )
+
+    output = await _consume(
+        await model([
+            Msg(
+                name="user",
+                role="user",
+                content=[{"type": "text", "text": "hello"}],
+            ),
+        ]),
+    )
+
+    assert isinstance(output[-1].content[0], TextBlock)
+    assert output[-1].content[0].text == '{"answer":"ok"}'
+
+
+@pytest.mark.asyncio
 async def test_agentscope2_tool_call_block_is_kept_without_planning_text():
     inner = RecordingModel([
         ChatResponse(
