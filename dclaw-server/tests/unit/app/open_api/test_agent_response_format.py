@@ -18,6 +18,7 @@ from qwenpaw.app.open_api.agent_response_format import (
     OpenApiAgentResponseFormatModel,
     install_open_api_agent_response_format,
 )
+from qwenpaw.app.open_api.model_failover import OpenApiModelFailover
 from qwenpaw.providers.openai_chat_model_compat import OpenAIChatModelCompat
 from qwenpaw.providers.openai_response_diagnostics import (
     OpenAIResponseDiagnostics,
@@ -294,6 +295,25 @@ def test_adapter_preserves_underlying_model_key():
     )
 
     assert model.model_key == "deepseek:deepseek-v4-flash"
+
+
+def test_agent_scope_formatter_survives_open_api_model_wrappers():
+    primary = RecordingModel([])
+    formatter = SimpleNamespace(supported_input_media_types={"image"})
+    primary.formatter = formatter
+    failover = OpenApiModelFailover(
+        primary=primary,
+        fallback=RecordingModel([]),
+        fallback_label="fallback",
+    )
+    model = OpenApiAgentResponseFormatModel(
+        failover,
+        response_format={"type": "json_object"},
+    )
+
+    assert failover.formatter is formatter
+    assert model.formatter is formatter
+    assert model.formatter.supported_input_media_types == {"image"}
 
 
 class RecordingOpenAICompat(OpenAIChatModelCompat):

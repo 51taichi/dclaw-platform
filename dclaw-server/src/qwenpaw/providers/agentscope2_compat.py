@@ -37,6 +37,9 @@ def initialize_model_wrapper(
         stream=bool(getattr(inner, "stream", True)),
         context_size=int(getattr(inner, "context_size", 32768)),
     )
+    formatter = getattr(inner, "formatter", None)
+    if formatter is not None:
+        wrapper.formatter = formatter
 
 
 class LegacyModelNameMixin:
