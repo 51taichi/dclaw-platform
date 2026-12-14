@@ -9,7 +9,7 @@ import json
 import logging
 from typing import Any, NoReturn, Type
 
-from agentscope.message import Msg
+from agentscope.message import Msg, TextBlock, ThinkingBlock
 from agentscope.model import ChatModelBase
 from agentscope.model import ChatResponse
 from openai import NOT_GIVEN
@@ -324,41 +324,42 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
         last_diagnostics = OpenAIResponseDiagnostics()
         text = _FragmentAccumulator()
         thinking = _FragmentAccumulator()
-        tool_blocks: list[dict[str, Any]] = []
+        tool_blocks: list[Any] = []
         other_blocks: list[Any] = []
+        typed_blocks = False
         async for item in result:
             last = item
+            typed_blocks = typed_blocks or any(
+                not isinstance(block, dict) for block in item.content
+            )
             diagnostics = pop_openai_response_diagnostics(item)
             if diagnostics != OpenAIResponseDiagnostics():
                 last_diagnostics = diagnostics
             item_text = "".join(
-                str(block.get("text") or "")
+                str(_block_value(block, "text") or "")
                 for block in item.content
-                if isinstance(block, dict) and block.get("type") == "text"
+                if _block_type(block) == "text"
             )
             item_thinking = "".join(
-                str(block.get("thinking") or "")
+                str(_block_value(block, "thinking") or "")
                 for block in item.content
-                if (
-                    isinstance(block, dict) and block.get("type") == "thinking"
-                )
+                if _block_type(block) == "thinking"
             )
             text.add(item_text)
             thinking.add(item_thinking)
             current_tools = [
                 deepcopy(block)
                 for block in item.content
-                if isinstance(block, dict) and block.get("type") == "tool_use"
+                if _block_type(block) in {"tool_use", "tool_call"}
             ]
             if current_tools:
                 tool_blocks = current_tools
             current_other = [
                 deepcopy(block)
                 for block in item.content
-                if not (
-                    isinstance(block, dict)
-                    and block.get("type") in {"text", "thinking", "tool_use"}
-                )
+                if _block_type(block) not in {
+                    "text", "thinking", "tool_use", "tool_call"
+                }
             ]
             if current_other:
                 other_blocks = current_other
@@ -367,10 +368,16 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
         merged_content: list[Any] = []
         if thinking.value:
             merged_content.append(
-                {"type": "thinking", "thinking": thinking.value},
+                ThinkingBlock(thinking=thinking.value)
+                if typed_blocks
+                else {"type": "thinking", "thinking": thinking.value},
             )
         if text.value:
-            merged_content.append({"type": "text", "text": text.value})
+            merged_content.append(
+                TextBlock(text=text.value)
+                if typed_blocks
+                else {"type": "text", "text": text.value},
+            )
         merged_content.extend(tool_blocks)
         merged_content.extend(other_blocks)
         last.content = merged_content
@@ -421,9 +428,19 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
 
 def _has_tool_use(response: ChatResponse) -> bool:
     return any(
-        isinstance(block, dict) and block.get("type") == "tool_use"
+        _block_type(block) in {"tool_use", "tool_call"}
         for block in response.content
     )
+
+
+def _block_value(block: Any, key: str) -> Any:
+    if isinstance(block, dict):
+        return block.get(key)
+    return getattr(block, key, None)
+
+
+def _block_type(block: Any) -> str:
+    return str(_block_value(block, "type") or "")
 
 
 class _FragmentAccumulator:
@@ -455,23 +472,26 @@ def _retain_tool_calls(response: ChatResponse) -> None:
     response.content = [
         block
         for block in response.content
-        if isinstance(block, dict) and block.get("type") == "tool_use"
+        if _block_type(block) in {"tool_use", "tool_call"}
     ]
 
 
 def _final_text_response(response: ChatResponse) -> ChatResponse:
     """Expose only validated final text across the OpenAPI model boundary."""
+    text = _response_text(response).strip()
     response.content = [
-        {"type": "text", "text": _response_text(response).strip()},
+        TextBlock(text=text)
+        if any(not isinstance(block, dict) for block in response.content)
+        else {"type": "text", "text": text},
     ]
     return response
 
 
 def _response_text(response: ChatResponse) -> str:
     return "".join(
-        str(block.get("text") or "")
+        str(_block_value(block, "text") or "")
         for block in response.content
-        if isinstance(block, dict) and block.get("type") == "text"
+        if _block_type(block) == "text"
     )
 
 
@@ -531,7 +551,11 @@ def _contains_tool_failure(messages: Sequence[Msg | dict]) -> bool:
         "tool execution failed",
     )
     for message in messages:
-        role = message.role if isinstance(message, Msg) else message.get("role")
+        role = (
+            message.role
+            if isinstance(message, Msg)
+            else message.get("role")
+        )
         if str(role or "").lower() not in {"tool", "system"}:
             continue
         content = (

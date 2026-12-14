@@ -37,8 +37,8 @@ whitelist. Before formal cutover, match the old stack's active channels, set
 model, Super Agent, local gateway, and critical workflows. The `old` switch
 remains available for immediate routing rollback.
 
-The Server image also includes the AgentScope 2 `Msg` response-format adapter
-fix for direct OpenAPI Agent calls. This stack sets
+The Server image includes AgentScope 2 `Msg` and typed response-block fixes
+for direct OpenAPI Agent calls. This stack sets
 `QWENPAW_DEEPSEEK_V4_FLASH_ROUTE=original` so imported Agent
 profiles using `deepseek/deepseek-v4-flash` keep the provider and model used by
 the old Alibaba stack. Other deployments retain the default Volcengine GA

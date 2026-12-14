@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from agentscope.credential import CredentialBase
-from agentscope.message import Msg
+from agentscope.message import Msg, TextBlock, ThinkingBlock, ToolCallBlock
 from agentscope.model import ChatModelBase
 from agentscope.model._model_response import ChatResponse
 from openai import NOT_GIVEN
@@ -32,6 +32,10 @@ def _text(value: str) -> ChatResponse:
         content=[{"type": "text", "text": value}],
         is_last=True,
     )
+
+
+def _typed_text(value: str) -> ChatResponse:
+    return ChatResponse(content=[TextBlock(text=value)], is_last=True)
 
 
 def _tool(name: str, call_id: str = "call-1") -> ChatResponse:
@@ -203,8 +207,13 @@ async def test_agentscope2_messages_finalize_without_mixing_message_types():
         ),
     )
 
-    assert output[-1].content == [{"type": "text", "text": '{"answer":"final"}'}]
-    assert all(isinstance(message, Msg) for message in inner.calls[1]["messages"])
+    assert output[-1].content == [
+        {"type": "text", "text": '{"answer":"final"}'},
+    ]
+    assert all(
+        isinstance(message, Msg)
+        for message in inner.calls[1]["messages"]
+    )
     assert inner.calls[1]["messages"][0] is not user
     assert "draft answer" in inner.calls[1]["messages"][-2].get_text_content()
     assert "JSON object" in inner.calls[1]["messages"][-1].get_text_content()
@@ -229,6 +238,62 @@ async def test_agentscope2_messages_validate_final_response_without_tools():
     )
 
     assert output[-1].content[0]["text"] == '{"answer":"final"}'
+
+
+@pytest.mark.asyncio
+async def test_agentscope2_typed_text_blocks_are_returned_as_typed_text():
+    inner = RecordingModel([_typed_text('{"answer":"final"}')])
+    model = OpenApiAgentResponseFormatModel(
+        inner,
+        response_format={"type": "json_object"},
+    )
+
+    output = await _consume(
+        await model([
+            Msg(
+                name="user",
+                role="user",
+                content=[{"type": "text", "text": "hello"}],
+            ),
+        ]),
+    )
+
+    assert isinstance(output[-1].content[0], TextBlock)
+    assert output[-1].content[0].text == '{"answer":"final"}'
+
+
+@pytest.mark.asyncio
+async def test_agentscope2_tool_call_block_is_kept_without_planning_text():
+    inner = RecordingModel([
+        ChatResponse(
+            content=[
+                ThinkingBlock(thinking="private reasoning"),
+                TextBlock(text="private draft"),
+                ToolCallBlock(id="call-1", name="search", input="{}"),
+            ],
+            is_last=True,
+        ),
+    ])
+    model = OpenApiAgentResponseFormatModel(
+        inner,
+        response_format={"type": "json_object"},
+    )
+
+    output = await _consume(
+        await model(
+            [
+                Msg(
+                    name="user",
+                    role="user",
+                    content=[{"type": "text", "text": "search"}],
+                ),
+            ],
+            tools=[{"type": "function", "function": {"name": "search"}}],
+        ),
+    )
+
+    assert len(inner.calls) == 1
+    assert [type(block) for block in output[-1].content] == [ToolCallBlock]
 
 
 @pytest.mark.asyncio
