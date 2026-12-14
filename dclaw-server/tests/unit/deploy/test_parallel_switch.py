@@ -38,7 +38,9 @@ def run_switch(tmp_path: Path, mode: str, *, fail_validation: bool = False, stag
         "curl": (
             "#!/bin/sh\n"
             'case "$*" in\n'
-            '  *api/health/ready*) echo \'{"agents_expected":36,"agents_ready":36,'
+            '  *api/health/ready*) echo \'{"status":"degraded",'
+            '"knowledge_worker_ready":true,"local_gateways_expected":1,'
+            '"local_gateways_ready":0,"agents_expected":36,"agents_ready":36,'
             '"plugins_expected":2,"plugins_ready":2,"control_commands_failed":0,'
             '"startup_hooks_failed":0}\' ;;\n'
             "esac\nexit 0\n"

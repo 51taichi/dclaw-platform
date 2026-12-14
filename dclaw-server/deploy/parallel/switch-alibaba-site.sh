@@ -67,19 +67,27 @@ if test "$target_port" = 19088; then
     echo "new stack is still restricted to the console channel" >&2
     exit 1
   }
-  health=$(curl --fail --silent --show-error --max-time 10 \
+  health=$(curl --silent --show-error --max-time 10 \
     http://127.0.0.1:19088/api/health/ready)
   python3 - "$health" <<'PY'
 import json
 import sys
 
 health = json.loads(sys.argv[1])
+if health.get("status") not in ("ready", "degraded"):
+    raise SystemExit("new stack health status is not ready or gateway-degraded")
 for kind in ("agents", "plugins"):
     if health[f"{kind}_ready"] != health[f"{kind}_expected"]:
         raise SystemExit(f"new stack {kind} are not ready")
+if not health.get("knowledge_worker_ready"):
+    raise SystemExit("new stack knowledge worker is not ready")
 for kind in ("control_commands_failed", "startup_hooks_failed"):
     if health[kind] != 0:
         raise SystemExit(f"new stack reports {kind}")
+if health["status"] == "degraded" and not (
+    health["local_gateways_ready"] < health["local_gateways_expected"]
+):
+    raise SystemExit("new stack degraded for an unrecognized reason")
 PY
 fi
 

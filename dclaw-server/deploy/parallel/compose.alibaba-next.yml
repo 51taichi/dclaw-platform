@@ -39,10 +39,6 @@ services:
     env_file:
       - ./next.env
     environment:
-      QWENPAW_ENABLED_CHANNELS: console
-      QWENPAW_PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
-      AIGC_STUDIO_PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
-      PUBLIC_BASE_URL: ${DCLAW_NEXT_PUBLIC_URL:-http://127.0.0.1:19088}
       DCLAW_SUPER_AGENT_SANDBOX_SOCKET: /app/working/super-agent-sandbox/runtime.sock
     volumes:
       - /opt/dclaw-next/data:/app/working
