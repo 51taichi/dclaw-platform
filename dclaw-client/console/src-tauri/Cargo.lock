@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "dclaw"
-version = "4.0.3"
+version = "4.0.7"
 dependencies = [
  "base64 0.22.1",
  "clipboard-rs",
@@ -864,6 +864,7 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tokio",
 ]
 
 [[package]]

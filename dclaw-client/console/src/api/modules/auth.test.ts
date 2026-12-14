@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import { AuthApiError, AuthNetworkError, authApi } from "./auth";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 // auth.ts uses fetch directly (not the request wrapper), so mock global fetch
 vi.mock("../config", () => ({
@@ -97,6 +100,59 @@ describe("authApi.login", () => {
     await expect(authApi.login("alice", "pass")).rejects.toBeInstanceOf(
       AuthNetworkError,
     );
+  });
+
+  it("records a desktop fetch failure without logging credentials", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      configurable: true,
+      value: {},
+    });
+    const nativeLog = vi.mocked(invoke).mockResolvedValue(undefined);
+    global.fetch = vi
+      .fn()
+      .mockRejectedValue(new TypeError("net::ERR_CONNECTION_RESET"));
+
+    try {
+      await expect(
+        authApi.login("alice", "secret-password"),
+      ).rejects.toBeInstanceOf(AuthNetworkError);
+      await vi.waitFor(() => {
+        expect(
+          nativeLog.mock.calls.filter(
+            ([command]) => command === "record_login_diagnostic",
+          ),
+        ).toHaveLength(8);
+      });
+      const events = nativeLog.mock.calls
+        .filter(([command]) => command === "record_login_diagnostic")
+        .map(([, args]) => (args as { event: Record<string, unknown> }).event);
+      expect(events.map((event) => event.stage)).toEqual([
+        "start",
+        "fetch_failed",
+        "probe_start",
+        "probe_result",
+        "probe_start",
+        "probe_result",
+        "probe_start",
+        "probe_result",
+      ]);
+      expect(events[1].errorCode).toBe("ERR_CONNECTION_RESET");
+      expect(events[1].errorName).toBe("TYPE_ERROR");
+      expect(events[2].probe).toBe("browser_status_get");
+      expect(events[4].probe).toBe("browser_empty_login_post");
+      expect(events[6].probe).toBe("browser_simple_post");
+      expect(nativeLog).toHaveBeenCalledWith(
+        "probe_login_transport",
+        expect.objectContaining({ attemptId: events[0].attemptId }),
+      );
+      expect(JSON.stringify(nativeLog.mock.calls)).not.toContain("alice");
+      expect(JSON.stringify(nativeLog.mock.calls)).not.toContain(
+        "secret-password",
+      );
+    } finally {
+      delete (window as Window & { __TAURI_INTERNALS__?: unknown })
+        .__TAURI_INTERNALS__;
+    }
   });
 });
 

@@ -1,4 +1,10 @@
 import { getApiUrl } from "../config";
+import {
+  classifyLoginErrorName,
+  classifyLoginFetchError,
+  createLoginDiagnostics,
+  probeLoginFailure,
+} from "../../desktop/loginDiagnostic";
 
 export interface LoginResponse {
   token: string;
@@ -58,17 +64,26 @@ function getRetryAfterSeconds(response: Response): number | null {
 
 export const authApi = {
   login: async (username: string, password: string): Promise<LoginResponse> => {
+    const url = getApiUrl("/auth/login");
+    const logLogin = createLoginDiagnostics(url);
+    void logLogin("start");
     let res: Response;
     try {
-      res = await fetch(getApiUrl("/auth/login"), {
+      res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
       });
-    } catch {
+    } catch (error) {
+      void logLogin("fetch_failed", {
+        errorCode: classifyLoginFetchError(error),
+        errorName: classifyLoginErrorName(error),
+      });
+      probeLoginFailure(url, logLogin);
       throw new AuthNetworkError();
     }
     if (!res.ok) {
+      void logLogin("http_error", { httpStatus: res.status });
       const err = await res.json().catch(() => ({}));
       throw new AuthApiError(
         err.detail || "Login failed",
@@ -76,7 +91,17 @@ export const authApi = {
         getRetryAfterSeconds(res),
       );
     }
-    return res.json();
+    try {
+      const result: LoginResponse = await res.json();
+      void logLogin("success", { httpStatus: res.status });
+      return result;
+    } catch (error) {
+      void logLogin("parse_failed", {
+        httpStatus: res.status,
+        errorCode: classifyLoginFetchError(error),
+      });
+      throw error;
+    }
   },
 
   register: async (

@@ -12,8 +12,10 @@ use tauri::{
     Manager,
 };
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
 mod local_helper;
+mod login_diagnostic;
 mod scene_webview;
 use local_helper::{
     get_local_helper_status, install_local_helper, start_local_helper, stop_local_helper,
@@ -154,14 +156,19 @@ pub fn run() {
             Some(vec!["--hidden"]),
         ))
         .setup(|app| {
-            // ── Logging (debug only) ─────────────────────────────────
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            let logger = tauri_plugin_log::Builder::default().level(log::LevelFilter::Info);
+            let logger = if cfg!(debug_assertions) {
+                logger
+            } else {
+                logger
+                    .targets([Target::new(TargetKind::LogDir {
+                        file_name: Some("dclaw-login".into()),
+                    })
+                    .filter(|metadata| metadata.target() == "dclaw_login")])
+                    .max_file_size(256 * 1024)
+                    .rotation_strategy(RotationStrategy::KeepSome(3))
+            };
+            app.handle().plugin(logger.build())?;
 
             // ── System Tray ──────────────────────────────────────────
             let show = MenuItem::with_id(app, "show", "显示 DClaw", true, None::<&str>)?;
@@ -173,7 +180,7 @@ pub fn run() {
             let _tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
-                .tooltip("DClaw - AI 智能工作台")
+                .tooltip("DClaw - AI全自动引流营销工作台")
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -249,6 +256,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_status,
+            login_diagnostic::record_login_diagnostic,
+            login_diagnostic::probe_login_transport,
             read_clipboard_attachments,
             get_local_helper_status,
             install_local_helper,

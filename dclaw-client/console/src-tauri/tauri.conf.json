@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DClaw",
-  "version": "4.0.3",
+  "version": "4.0.7",
   "identifier": "com.dclaw.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "AI超级流量专家",
+        "title": "AI全自动引流营销工作台",
         "label": "main",
         "dragDropEnabled": false,
         "width": 1280,
@@ -46,8 +46,8 @@
     "macOS": {
       "minimumSystemVersion": "10.15"
     },
-    "shortDescription": "AI 智能工作台",
-    "longDescription": "DClaw 是一个本地优先的 AI 桌面智能工作台，支持桌面自动化、智能文档处理和多模型协作。"
+    "shortDescription": "AI全自动引流营销工作台",
+    "longDescription": "DClaw 是一个本地优先的 AI全自动引流营销工作台，支持桌面自动化、智能文档处理和多模型协作。"
   },
   "plugins": {
     "updater": {
