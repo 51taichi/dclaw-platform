@@ -9,6 +9,7 @@ import json
 import logging
 from typing import Any, NoReturn, Type
 
+from agentscope.message import Msg
 from agentscope.model import ChatModelBase
 from agentscope.model import ChatResponse
 from openai import NOT_GIVEN
@@ -188,7 +189,7 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
 
     async def __call__(
         self,
-        messages: list[dict],
+        messages: list[Msg | dict],
         tools: list[dict] | None = None,
         tool_choice: str | None = None,
         structured_model: Type[BaseModel] | None = None,
@@ -245,7 +246,7 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
 
     async def _invoke_passthrough(
         self,
-        messages: list[dict],
+        messages: list[Msg | dict],
         *,
         tools: list[dict] | None,
         tool_choice: str | None,
@@ -282,7 +283,7 @@ class OpenApiAgentResponseFormatModel(LegacyModelNameMixin, ChatModelBase):
 
     async def _invoke(
         self,
-        messages: list[dict],
+        messages: list[Msg | dict],
         *,
         tools: list[dict] | None,
         tool_choice: str | None,
@@ -484,7 +485,7 @@ def _model_execution_error(exc: Exception) -> OpenApiAgentExecutionError:
 
 def _validate_final_response(
     response: ChatResponse,
-    source_messages: Sequence[dict],
+    source_messages: Sequence[Msg | dict],
 ) -> None:
     text = _response_text(response).strip()
     tool_failed = _contains_tool_failure(source_messages)
@@ -522,7 +523,7 @@ def _validate_final_response(
         )
 
 
-def _contains_tool_failure(messages: Sequence[dict]) -> bool:
+def _contains_tool_failure(messages: Sequence[Msg | dict]) -> bool:
     markers = (
         "error:",
         "error occurred when calling",
@@ -530,9 +531,14 @@ def _contains_tool_failure(messages: Sequence[dict]) -> bool:
         "tool execution failed",
     )
     for message in messages:
-        if str(message.get("role") or "").lower() not in {"tool", "system"}:
+        role = message.role if isinstance(message, Msg) else message.get("role")
+        if str(role or "").lower() not in {"tool", "system"}:
             continue
-        content = message.get("content")
+        content = (
+            message.content
+            if isinstance(message, Msg)
+            else message.get("content")
+        )
         try:
             rendered = (
                 content
@@ -548,12 +554,31 @@ def _contains_tool_failure(messages: Sequence[dict]) -> bool:
 
 
 def _finalization_messages(
-    messages: Sequence[dict],
+    messages: Sequence[Msg | dict],
     planning: ChatResponse,
-) -> list[dict]:
+) -> list[Msg | dict]:
     copied = deepcopy(list(messages))
     draft = _response_text(planning).strip()
-    if draft:
-        copied.append({"role": "assistant", "content": draft})
-    copied.append({"role": "user", "content": _FINALIZATION_INSTRUCTION})
+    if copied and isinstance(copied[0], Msg):
+        if draft:
+            copied.append(
+                Msg(
+                    name="assistant",
+                    role="assistant",
+                    content=[{"type": "text", "text": draft}],
+                ),
+            )
+        copied.append(
+            Msg(
+                name="user",
+                role="user",
+                content=[
+                    {"type": "text", "text": _FINALIZATION_INSTRUCTION},
+                ],
+            ),
+        )
+    else:
+        if draft:
+            copied.append({"role": "assistant", "content": draft})
+        copied.append({"role": "user", "content": _FINALIZATION_INSTRUCTION})
     return copied

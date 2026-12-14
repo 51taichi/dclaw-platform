@@ -3,7 +3,10 @@ FROM ${DCLAW_BASE_IMAGE}
 
 COPY src/qwenpaw/providers/agentscope2_compat.py /app/src/qwenpaw/providers/agentscope2_compat.py
 COPY src/qwenpaw/providers/model_aliases.py /app/src/qwenpaw/providers/model_aliases.py
+COPY src/qwenpaw/app/open_api/agent_response_format.py /app/src/qwenpaw/app/open_api/agent_response_format.py
 COPY src/qwenpaw/providers/agentscope2_compat.py /app/venv/lib/python3.11/site-packages/qwenpaw/providers/agentscope2_compat.py
 COPY src/qwenpaw/providers/model_aliases.py /app/venv/lib/python3.11/site-packages/qwenpaw/providers/model_aliases.py
+COPY src/qwenpaw/app/open_api/agent_response_format.py /app/venv/lib/python3.11/site-packages/qwenpaw/app/open_api/agent_response_format.py
 RUN cmp /app/src/qwenpaw/providers/agentscope2_compat.py /app/venv/lib/python3.11/site-packages/qwenpaw/providers/agentscope2_compat.py \
-    && cmp /app/src/qwenpaw/providers/model_aliases.py /app/venv/lib/python3.11/site-packages/qwenpaw/providers/model_aliases.py
+    && cmp /app/src/qwenpaw/providers/model_aliases.py /app/venv/lib/python3.11/site-packages/qwenpaw/providers/model_aliases.py \
+    && cmp /app/src/qwenpaw/app/open_api/agent_response_format.py /app/venv/lib/python3.11/site-packages/qwenpaw/app/open_api/agent_response_format.py

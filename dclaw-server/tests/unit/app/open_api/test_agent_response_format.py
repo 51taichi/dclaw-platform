@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from agentscope.credential import CredentialBase
+from agentscope.message import Msg
 from agentscope.model import ChatModelBase
 from agentscope.model._model_response import ChatResponse
 from openai import NOT_GIVEN
@@ -177,6 +178,57 @@ async def test_plain_reply_plans_without_format_then_finalizes_as_json():
     assert inner.calls[1]["tools"] is None
     assert inner.calls[1]["tool_choice"] is None
     assert "draft answer" in str(inner.calls[1]["messages"])
+
+
+@pytest.mark.asyncio
+async def test_agentscope2_messages_finalize_without_mixing_message_types():
+    inner = RecordingModel([
+        _text("draft answer"),
+        _text('{"answer":"final"}'),
+    ])
+    model = OpenApiAgentResponseFormatModel(
+        inner,
+        response_format={"type": "json_object"},
+    )
+    user = Msg(
+        name="user",
+        role="user",
+        content=[{"type": "text", "text": "hello"}],
+    )
+
+    output = await _consume(
+        await model(
+            [user],
+            tools=[{"type": "function", "function": {"name": "search"}}],
+        ),
+    )
+
+    assert output[-1].content == [{"type": "text", "text": '{"answer":"final"}'}]
+    assert all(isinstance(message, Msg) for message in inner.calls[1]["messages"])
+    assert inner.calls[1]["messages"][0] is not user
+    assert "draft answer" in inner.calls[1]["messages"][-2].get_text_content()
+    assert "JSON object" in inner.calls[1]["messages"][-1].get_text_content()
+
+
+@pytest.mark.asyncio
+async def test_agentscope2_messages_validate_final_response_without_tools():
+    inner = RecordingModel([_text('{"answer":"final"}')])
+    model = OpenApiAgentResponseFormatModel(
+        inner,
+        response_format={"type": "json_object"},
+    )
+
+    output = await _consume(
+        await model([
+            Msg(
+                name="user",
+                role="user",
+                content=[{"type": "text", "text": "hello"}],
+            ),
+        ]),
+    )
+
+    assert output[-1].content[0]["text"] == '{"answer":"final"}'
 
 
 @pytest.mark.asyncio

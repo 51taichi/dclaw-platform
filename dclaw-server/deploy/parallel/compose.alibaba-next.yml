@@ -33,7 +33,7 @@ services:
       retries: 20
 
   dclaw-server:
-    image: dclaw-server:monorepo-4607ed36-openapi-20261214
+    image: dclaw-server:monorepo-4607ed36-openapi-msg-20261214
     container_name: dclaw-next-server
     restart: unless-stopped
     env_file:
