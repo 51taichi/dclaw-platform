@@ -37,6 +37,11 @@ whitelist. Before formal cutover, match the old stack's active channels, set
 model, Super Agent, local gateway, and critical workflows. The `old` switch
 remains available for immediate routing rollback.
 
+This stack sets `QWENPAW_DEEPSEEK_V4_FLASH_ROUTE=original` so imported Agent
+profiles using `deepseek/deepseek-v4-flash` keep the provider and model used by
+the old Alibaba stack. Other deployments retain the default Volcengine GA
+alias. Confirm this route with a real OpenAPI invocation before switching.
+
 Before switching, the local gateway may still be connected to the old domain
 route. The switch accepts `degraded` only when the gateway count is the sole
 missing readiness condition; Agent, plugin, knowledge worker, and startup

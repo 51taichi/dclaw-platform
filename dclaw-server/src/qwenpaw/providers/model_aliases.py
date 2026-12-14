@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 
@@ -22,6 +23,11 @@ def normalize_model_selection(
 ) -> tuple[str, str]:
     """Return the canonical provider/model pair for a persisted selection."""
     key = (str(provider_id or "").strip(), str(model or "").strip())
+    if (
+        key == ("deepseek", "deepseek-v4-flash")
+        and os.getenv("QWENPAW_DEEPSEEK_V4_FLASH_ROUTE") == "original"
+    ):
+        return key
     return MODEL_ALIASES.get(key, key)
 
 

@@ -28,7 +28,8 @@ class _Manager:
         return self.providers.get(provider_id)
 
 
-def test_legacy_deepseek_flash_is_canonicalized_to_volcengine_ga():
+def test_legacy_deepseek_flash_is_canonicalized_to_volcengine_ga(monkeypatch):
+    monkeypatch.delenv("QWENPAW_DEEPSEEK_V4_FLASH_ROUTE", raising=False)
     assert normalize_model_selection(
         "deepseek",
         "deepseek-v4-flash",
@@ -39,6 +40,17 @@ def test_legacy_deepseek_flash_is_canonicalized_to_volcengine_ga():
         "provider_id": "volcengine-cn",
         "model": "deepseek-v4-flash-ga-260731",
     }
+
+
+def test_legacy_deepseek_flash_can_preserve_original_route(monkeypatch):
+    monkeypatch.setenv("QWENPAW_DEEPSEEK_V4_FLASH_ROUTE", "original")
+
+    assert normalize_model_selection(
+        "deepseek", "deepseek-v4-flash",
+    ) == ("deepseek", "deepseek-v4-flash")
+    assert normalize_model_override(
+        {"provider_id": "deepseek", "model": "deepseek-v4-flash"},
+    ) == {"provider_id": "deepseek", "model": "deepseek-v4-flash"}
 
 
 def test_valid_task_override_is_preserved():
