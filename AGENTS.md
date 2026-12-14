@@ -26,6 +26,12 @@
 - A source-code change or commit does not authorize building deployment images, publishing artifacts, restarting services, or deploying to any environment.
 - Build or deploy only after the user explicitly approves that specific operation.
 
+## Legacy deployment freeze
+
+- The legacy Alibaba DClaw stack (`dclaw`, port `18088`) is version-frozen. Do not develop, build, publish, deploy, or increment versions for its server, client, plugins, or Super Agent packages.
+- Maintain the new DClaw codebase and deployment (`dclaw-next`, port `19088`) going forward. Use EC for comparison and validation when appropriate; do not treat the legacy stack as a release target.
+- Keep the legacy stack and its data available for rollback, historical reference, and controlled business-data migration until the user explicitly retires it. Customer writes to the legacy database may continue while it is serving traffic; account for those changes when reconciling data.
+
 ## Super Agent contract synchronization
 
 - This workspace maintains its Super Agent developer Skill at `dclaw-super-agent-porting/SKILL.md`. Use that copy for EC work; do not use the old user-level install or the separate Skill repository as the source of truth for this workspace.
