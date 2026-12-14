@@ -654,3 +654,80 @@ def test_legacy_registration_requires_identical_signed_evidence(tmp_path):
         expected_evidence_sha256=preview["evidence_sha256"],
     )
     assert resume(sealed, storage, record, repository, grants[1])["status"] == "committed"
+
+
+def test_exact_signer_transfer_preserves_state_and_aigc_lineage(tmp_path):
+    sealed, storage, record, repository, grants, source_file = setup_chain(tmp_path)
+    state = json.loads(source_file.read_text(encoding="utf-8"))
+    state["pending_cards"] = {"storyboard": {"card_id": "card-1"}}
+    state["aigc_workflow"] = {"material_task_id": "material-1"}
+    source_file.write_text(json.dumps(state), encoding="utf-8")
+    record.releases[1].signer_id = "developer.new"
+    record.active_release_id = "release-1"
+    with pytest.raises(continuity.StateContinuityError, match="state_signer_incompatible"):
+        continuity.preview_activation_continuity(
+            storage_root=storage, sealed_root=sealed, grants=repository,
+            record=record, target_grant=grants[1],
+        )
+    preview = continuity.register_signer_transfer(
+        storage_root=storage, sealed_root=sealed, record=record,
+        source_release_id="release-0", target_release_id="release-1",
+    )
+    with pytest.raises(continuity.StateContinuityError, match="state_evidence_changed"):
+        continuity.register_signer_transfer(
+            storage_root=storage, sealed_root=sealed, record=record,
+            source_release_id="release-0", target_release_id="release-1",
+            apply=True,
+        )
+    continuity.register_signer_transfer(
+        storage_root=storage, sealed_root=sealed, record=record,
+        source_release_id="release-0", target_release_id="release-1",
+        apply=True,
+        expected_source_digest=preview["source_content_digest"],
+        expected_target_digest=preview["target_content_digest"],
+        expected_evidence_sha256=preview["evidence_sha256"],
+    )
+    registry = storage / continuity._SIGNER_TRANSFERS
+    registered = json.loads(registry.read_text(encoding="utf-8"))
+    registered["transfers"][0]["evidence_sha256"] = "0" * 64
+    registry.write_text(json.dumps(registered), encoding="utf-8")
+    with pytest.raises(continuity.StateContinuityError, match="state_signer_incompatible"):
+        resume(sealed, storage, record, repository, grants[1], apply=False)
+    registered["transfers"][0]["evidence_sha256"] = preview["evidence_sha256"]
+    registry.write_text(json.dumps(registered), encoding="utf-8")
+    assert continuity.preview_activation_continuity(
+        storage_root=storage, sealed_root=sealed, grants=repository,
+        record=record, target_grant=grants[1],
+    )["checked_tasks"] == 1
+    assert resume(sealed, storage, record, repository, grants[1])["status"] == "committed"
+    assert compatible_installations(
+        storage_root=storage, grants=repository, agent_id="comic",
+        tenant_id="tenant", installation_id="installation-1",
+        release_id="release-1", session_id="task", user_id="user",
+    ) == frozenset({"installation-0", "installation-1"})
+    target_file = continuity._only_state_file(
+        continuity._state_dir(storage, "installation-1", "task"),
+    )
+    migrated = json.loads(target_file.read_text(encoding="utf-8"))
+    assert migrated["pending_cards"] == state["pending_cards"]
+    assert migrated["aigc_workflow"] == state["aigc_workflow"]
+    assert source_file.exists()
+
+
+def test_signer_transfer_rejects_changed_workflow_and_wrong_target(tmp_path):
+    sealed, storage, record, repository, grants, _ = setup_chain(tmp_path)
+    record.releases[1].signer_id = "developer.new"
+    record.releases[2].signer_id = "developer.new"
+    target = sealed / "releases" / "comic" / "release-1" / "agent" / "workflow.py"
+    target.write_text("STATE_SCHEMA = 2\n")
+    digest, _ = inspect_extracted_payload(target.parent.parent)
+    record.releases[1].content_digest = digest
+    grants[1].package_digest = digest
+    with pytest.raises(continuity.StateContinuityError, match="state_evidence_differs"):
+        continuity.register_signer_transfer(
+            storage_root=storage, sealed_root=sealed, record=record,
+            source_release_id="release-0", target_release_id="release-1",
+        )
+    record.active_release_id = "release-2"
+    with pytest.raises(continuity.StateContinuityError, match="state_signer_incompatible"):
+        resume(sealed, storage, record, repository, grants[2], apply=False)

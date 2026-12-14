@@ -24,6 +24,7 @@ from .state_migration import _bind_state_file
 CONTRACT = "workspace.state.continuity/1"
 DESCRIPTOR = "agent/state-contract.json"
 _REGISTRY = "migrations/continuity/legacy-contracts.json"
+_SIGNER_TRANSFERS = "migrations/continuity/signer-transfers.json"
 _TEMPLATE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._{}-]{0,126}\.json\Z")
 _FORMAT = re.compile(r"[a-z][a-z0-9_.-]{0,127}\Z")
 
@@ -226,6 +227,60 @@ def _legacy_records(root: Path) -> list[dict[str, Any]]:
     return data["contracts"]
 
 
+def _signer_transfer_records(root: Path) -> list[dict[str, Any]]:
+    path = root / _SIGNER_TRANSFERS
+    if not path.exists() and not path.is_symlink():
+        return []
+    if path.is_symlink() or not path.is_file():
+        raise StateContinuityError("state_signer_transfer_invalid")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise StateContinuityError("state_signer_transfer_invalid") from exc
+    if (
+        not isinstance(data, dict) or data.get("schema_version") != 1
+        or not isinstance(data.get("transfers"), list)
+    ):
+        raise StateContinuityError("state_signer_transfer_invalid")
+    return data["transfers"]
+
+
+def _signer_transfer_allowed(
+    root: Path, agent_id: str, source: Any, target: Any,
+    contract: StateContract, source_root: Path, target_root: Path,
+    source_files: frozenset[str], target_files: frozenset[str],
+) -> bool:
+    expected = {
+        "agent_id": agent_id,
+        "source_release_id": source.release_id,
+        "target_release_id": target.release_id,
+        "source_content_digest": source.content_digest,
+        "target_content_digest": target.content_digest,
+        "source_signer_id": source.signer_id,
+        "target_signer_id": target.signer_id,
+        "state_contract": contract.model_dump(),
+    }
+    for item in _signer_transfer_records(root):
+        if not isinstance(item, dict) or any(
+            item.get(key) != value for key, value in expected.items()
+        ):
+            continue
+        module = item.get("evidence_module")
+        if (
+            not isinstance(module, str) or not module.startswith("agent/")
+            or module not in source_files or module not in target_files
+        ):
+            continue
+        try:
+            source_sha = _sha256((source_root / module).read_bytes())
+            target_sha = _sha256((target_root / module).read_bytes())
+        except OSError as exc:
+            raise StateContinuityError("state_evidence_invalid") from exc
+        if source_sha == target_sha == item.get("evidence_sha256"):
+            return True
+    return False
+
+
 def _contract_for_release(
     storage_root: Path, record: Any, release: Any, release_root: Path,
     signed_files: frozenset[str],
@@ -409,13 +464,21 @@ def ensure_state_continuity(
             source_contract = _contract_for_release(
                 root, record, source_release, source_root, source_files,
             )
-            if source_release.signer_id != target_release.signer_id:
-                raise StateContinuityError("state_signer_incompatible")
             if (
                 source_contract.format_id != target_contract.format_id
                 or source_contract.schema_version != target_contract.schema_version
+                or source_contract.filename_template != target_contract.filename_template
             ):
                 raise StateContinuityError("state_schema_incompatible")
+            if (
+                source_release.signer_id != target_release.signer_id
+                and not _signer_transfer_allowed(
+                    root, record.agent_id, source_release, target_release,
+                    target_contract, source_root, target_root,
+                    source_files, target_files,
+                )
+            ):
+                raise StateContinuityError("state_signer_incompatible")
         source_identity = {
             "installation_id": source_grant.installation_id,
             "user_id": user_id, "session_id": session_id,
@@ -725,3 +788,80 @@ def register_legacy_pair(
                 records.append(item)
         _write_json(registry, {"schema_version": 1, "contracts": records})
     return {**preview, "status": "registered"}
+
+
+def register_signer_transfer(
+    *, storage_root: Path, sealed_root: Path, record: Any,
+    source_release_id: str, target_release_id: str,
+    evidence_module: str = "agent/workflow.py", apply: bool = False,
+    expected_source_digest: str | None = None,
+    expected_target_digest: str | None = None,
+    expected_evidence_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Register a reviewed, exact-release signer handoff for unchanged state code."""
+    if (
+        not evidence_module.startswith("agent/")
+        or ".." in Path(evidence_module).parts
+        or source_release_id == target_release_id
+    ):
+        raise StateContinuityError("state_evidence_invalid")
+    releases = {item.release_id: item for item in record.releases}
+    source = releases.get(source_release_id)
+    target = releases.get(target_release_id)
+    if source is None or target is None or source.signer_id == target.signer_id:
+        raise StateContinuityError("state_signer_incompatible")
+    sealed = Path(sealed_root).resolve(strict=True)
+    contracts = []
+    evidence = []
+    for release in (source, target):
+        release_root = sealed / "releases" / record.agent_id / release.release_id
+        try:
+            digest, files = inspect_signed_release(
+                release_root, release.content_digest,
+            )
+        except Exception as exc:
+            raise StateContinuityError("state_release_integrity_failed") from exc
+        if digest != release.content_digest or evidence_module not in files:
+            raise StateContinuityError("state_evidence_invalid")
+        contracts.append(_contract_for_release(
+            Path(storage_root), record, release, release_root, frozenset(files),
+        ))
+        evidence.append(_sha256((release_root / evidence_module).read_bytes()))
+    if contracts[0] != contracts[1]:
+        raise StateContinuityError("state_schema_incompatible")
+    if evidence[0] != evidence[1]:
+        raise StateContinuityError("state_evidence_differs")
+    entry = {
+        "agent_id": record.agent_id,
+        "source_release_id": source_release_id,
+        "target_release_id": target_release_id,
+        "source_content_digest": source.content_digest,
+        "target_content_digest": target.content_digest,
+        "source_signer_id": source.signer_id,
+        "target_signer_id": target.signer_id,
+        "state_contract": contracts[0].model_dump(),
+        "evidence_module": evidence_module,
+        "evidence_sha256": evidence[0],
+    }
+    if not apply:
+        return {"status": "preview", **entry}
+    if (
+        expected_source_digest != source.content_digest
+        or expected_target_digest != target.content_digest
+        or expected_evidence_sha256 != evidence[0]
+    ):
+        raise StateContinuityError("state_evidence_changed")
+    root = Path(storage_root).resolve(strict=True)
+    registry = root / _SIGNER_TRANSFERS
+    with _exclusive_state_lock(registry.with_suffix(".lock")):
+        records = _signer_transfer_records(root)
+        existing = [item for item in records if isinstance(item, dict)
+                    and item.get("agent_id") == record.agent_id
+                    and item.get("source_release_id") == source_release_id
+                    and item.get("target_release_id") == target_release_id]
+        if existing and existing != [entry]:
+            raise StateContinuityError("state_signer_transfer_conflict")
+        if not existing:
+            records.append(entry)
+            _write_json(registry, {"schema_version": 1, "transfers": records})
+    return {"status": "registered", **entry}

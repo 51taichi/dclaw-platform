@@ -17,6 +17,7 @@ from super_agent.state_continuity import (  # noqa: E402
     StateContinuityError,
     ensure_state_continuity,
     register_legacy_pair,
+    register_signer_transfer,
 )
 
 
@@ -37,6 +38,13 @@ def main() -> int:
     register.add_argument("--expected-source-digest")
     register.add_argument("--expected-target-digest")
     register.add_argument("--expected-evidence-sha256")
+    transfer = commands.add_parser("register-signer-transfer")
+    transfer.add_argument("--source-release-id", required=True)
+    transfer.add_argument("--target-release-id", required=True)
+    transfer.add_argument("--evidence-module", default="agent/workflow.py")
+    transfer.add_argument("--expected-source-digest")
+    transfer.add_argument("--expected-target-digest")
+    transfer.add_argument("--expected-evidence-sha256")
     resume = commands.add_parser("resume")
     resume.add_argument("--target-installation-id", required=True)
     resume.add_argument("--expected-target-release-id")
@@ -66,6 +74,19 @@ def main() -> int:
                     schema_version=args.schema_version,
                     filename_template=args.filename_template,
                 ),
+                apply=args.apply,
+                expected_source_digest=args.expected_source_digest,
+                expected_target_digest=args.expected_target_digest,
+                expected_evidence_sha256=args.expected_evidence_sha256,
+            )
+        elif args.command == "register-signer-transfer":
+            result = register_signer_transfer(
+                storage_root=args.storage_root,
+                sealed_root=sealed,
+                record=record,
+                source_release_id=args.source_release_id,
+                target_release_id=args.target_release_id,
+                evidence_module=args.evidence_module,
                 apply=args.apply,
                 expected_source_digest=args.expected_source_digest,
                 expected_target_digest=args.expected_target_digest,
