@@ -254,6 +254,33 @@ def test_import_rejects_duplicate_id_with_suggestion(
     assert exc_info.value.detail["suggested_id"] == "xzj_business_manager_2"
 
 
+@pytest.mark.parametrize(
+    "override,slot",
+    [
+        (False, None),
+        (True, None),
+        (True, {"provider_id": "official", "model": "fast"}),
+    ],
+)
+def test_update_preserves_runtime_model_selection(monkeypatch, tmp_path, override, slot):
+    config = Config()
+    aid = "example"
+    ref = AgentProfileRef(
+        id=aid, workspace_dir=str(tmp_path / aid), enabled=False,
+        active_model_override=override, active_model=slot,
+    )
+    config.agents.profiles[aid] = ref
+    _patch_persistence(monkeypatch, tmp_path, config)
+    incoming = json.loads(_agent_json(aid))
+    incoming["active_model"] = {"provider_id": "package", "model": "other"}
+    data = _zip_bytes({"agent.json": json.dumps(incoming), "AGENTS.md": "updated"})
+    importer.import_agent_package(data, mode="update")
+    saved = config.agents.profiles[aid]
+    assert saved.active_model_override is override
+    assert saved.active_model == ref.active_model
+    assert saved.enabled and not ref.enabled
+
+
 def test_import_update_mode_replaces_existing_agent_workspace(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

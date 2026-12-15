@@ -324,6 +324,22 @@ async def post_open_message(
     bound_user_id = billing_session.bound_user_id
     request.state.user_id = bound_user_id
     invocation_id = billing_session.invocation_id
+    replay_key = None
+    if (
+        payload.execution_mode == "isolated_attempt"
+        and request.headers.get("Idempotency-Key")
+        and request.headers.get("X-DClaw-Replay-Result") == "1"
+    ):
+        replay_key = (
+            request.state.open_app_id,
+            publication["id"],
+            request.state.open_api_key_id,
+            bound_user_id,
+            invocation_id,
+        )
+    replay_store = getattr(request.app.state, "open_final_replies", None)
+    if replay_store is None and replay_key:
+        replay_store = request.app.state.open_final_replies = {}
     run_key = f"open-api:{invocation_id}"
     execution_owner_token = str(uuid.uuid4())
     lease_seconds = _positive_seconds_env(
@@ -369,6 +385,7 @@ async def post_open_message(
                 billing_session,
                 None,
                 str((existing or {}).get("expert_team_run_id") or ""),
+                final_reply=(replay_store or {}).get(replay_key),
             )
 
     prepared: PreparedOpenRun | None = None
@@ -483,6 +500,7 @@ async def post_open_message(
                         billing_session,
                         prepared,
                         expert_team_run_id,
+                        final_reply=(replay_store or {}).get(replay_key),
                     )
                 return _streaming_response(
                     tracker,
@@ -504,6 +522,7 @@ async def post_open_message(
                 billing_session,
                 prepared,
                 expert_team_run_id,
+                final_reply=(replay_store or {}).get(replay_key),
             )
 
         permit = None
@@ -536,6 +555,7 @@ async def post_open_message(
             stream_exception: Exception | None = None
             cancelled = False
             terminal: dict[str, Any] | None = None
+            final_reply = None
             execution.producer_task = asyncio.current_task()
             try:
                 with open_api_billing_context(
@@ -547,6 +567,8 @@ async def post_open_message(
                         execution.note_stream_ready()
                         if stream_failure is None:
                             stream_failure = _extract_stream_failure(item)
+                        if replay_key and '"response"' in item:
+                            final_reply = _completed_reply(item) or final_reply
                         yield item
             except InsufficientUsageCreditsError as exc:
                 execution.note_insufficient(exc)
@@ -580,6 +602,8 @@ async def post_open_message(
                     except asyncio.CancelledError:
                         pass
             assert terminal is not None
+            if replay_key and final_reply and terminal.get("status") == "succeeded":
+                _remember_reply(replay_store, replay_key, final_reply)
             yield _sse(terminal)
             if cancelled:
                 raise asyncio.CancelledError
@@ -688,11 +712,57 @@ async def post_open_message(
     )
 
 
+def _completed_reply(item: str) -> str | None:
+    """Retain only a completed assistant text, never tool events or history."""
+    for line in item.splitlines():
+        if not line.startswith("data:"):
+            continue
+        try:
+            event = json.loads(line[5:])
+        except json.JSONDecodeError:
+            continue
+        if not (
+            isinstance(event, dict)
+            and event.get("object") == "response"
+            and event.get("status") == "completed"
+            and isinstance(event.get("output"), list)
+        ):
+            continue
+        for message in reversed(event["output"]):
+            if not isinstance(message, dict) or message.get("role") != "assistant":
+                continue
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(
+                    part["text"]
+                    for part in content
+                    if isinstance(part, dict) and part.get("type") == "text"
+                    and isinstance(part.get("text"), str)
+                )
+            if isinstance(content, str) and content.strip():
+                result = _sse({
+                    "object": "response", "status": "completed",
+                    "output": [{"role": "assistant", "content": content}],
+                })
+                return result if len(result.encode()) <= 65536 else None
+    return None
+
+
+def _remember_reply(store: dict, key: tuple, reply: str) -> None:
+    # Short process-local reconnect window, independent of durable billing.
+    if len(store) >= 128:
+        store.pop(next(iter(store)))
+    store[key] = reply
+    asyncio.get_running_loop().call_later(120, store.pop, key, None)
+
+
 def _terminal_replay_response(
     billing: Any,
     session: Any,
     prepared: PreparedOpenRun | None,
     expert_team_run_id: str,
+    *,
+    final_reply: str | None = None,
 ) -> StreamingResponse | JSONResponse:
     invocation = (
         billing.open_api_repository.get_invocation(
@@ -710,6 +780,8 @@ def _terminal_replay_response(
         return _snapshot_json_response(payload)
 
     async def replay_event() -> AsyncGenerator[str, None]:
+        if final_reply and payload.get("status") == "succeeded":
+            yield final_reply
         yield _sse(payload)
 
     sealed_headers = payload.get("headers")

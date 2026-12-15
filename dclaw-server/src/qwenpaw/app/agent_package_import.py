@@ -645,11 +645,18 @@ def import_agent_package(
             else:
                 _install_package_workspace(discovery, workspace_dir)
 
-            agent_ref = AgentProfileRef(
-                id=agent_id,
-                workspace_dir=str(workspace_dir),
-                enabled=enabled,
-            )
+            # Runtime model selection (including an explicit global choice)
+            # belongs to the installation, not the replacement package.
+            if mode == "update" and previous_ref is not None:
+                agent_ref = previous_ref.model_copy(
+                    update={"workspace_dir": str(workspace_dir), "enabled": enabled},
+                )
+            else:
+                agent_ref = AgentProfileRef(
+                    id=agent_id,
+                    workspace_dir=str(workspace_dir),
+                    enabled=enabled,
+                )
             config.agents.profiles[agent_id] = agent_ref
             ordered_ids: list[str] = []
             for existing_id in config.agents.agent_order:

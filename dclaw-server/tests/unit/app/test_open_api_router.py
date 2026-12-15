@@ -1387,6 +1387,60 @@ async def test_isolated_agent_route_uses_ephemeral_chat_and_preserves_audit_ids(
 
 
 @pytest.mark.asyncio
+async def test_isolated_completion_reconnect_recovers_only_same_key_reply(
+    monkeypatch,
+):
+    workspace = _workspace()
+    repo = FakeOpenApiRepository(publication=_publication())
+    monkeypatch.setattr(open_api, "get_open_api_repository", lambda: repo)
+    runtime = _FakeBillingRuntime(repo)
+    monkeypatch.setattr(
+        open_api, "create_open_api_billing_runtime", lambda **kw: runtime,
+    )
+    req = _request(workspace=workspace)
+    req.scope["headers"] = [
+        (b"idempotency-key", b"test"),
+        (b"x-dclaw-replay-result", b"1"),
+    ]
+    payload = OpenMessageRequest(
+        external_user_id="test", message="form", execution_mode="isolated_attempt",
+    )
+    channel = workspace.channel_manager.console_channel
+
+    async def stream(data):
+        channel.streamed_payloads.append(data)
+        yield open_api._sse({
+            "object": "response", "status": "completed", "output": [
+                {"role": "tool", "content": "not for replay"},
+                {"role": "assistant", "content": [
+                    {"type": "text", "text": "fixture.xlsx"},
+                ]},
+            ],
+        })
+
+    monkeypatch.setattr(channel, "stream_one", stream)
+    original = await open_api.post_open_message("public-agent", payload, req)
+    assert "fixture.xlsx" in await _consume_streaming_response(original)
+    stored = repo.invocations[0]
+    assert "fixture.xlsx" not in str(stored["terminal_event_json"])
+    # The coordinator normally returns this identity only after hash validation.
+    monkeypatch.setattr(
+        runtime.coordinator, "begin_invocation",
+        lambda _: SimpleNamespace(
+            invocation_id=stored["id"], bound_user_id="owner-1", replayed=True,
+        ),
+    )
+    replay = await open_api.post_open_message("public-agent", payload, req)
+    body = await _consume_streaming_response(replay)
+    assert "fixture.xlsx" in body and "not for replay" not in body
+    assert "billing.completed" in body
+    req.state.open_api_key_id = "different"
+    other = await open_api.post_open_message("public-agent", payload, req)
+    assert "fixture.xlsx" not in await _consume_streaming_response(other)
+    assert len(channel.streamed_payloads) == len(repo.invocations) == 1
+
+
+@pytest.mark.asyncio
 async def test_concurrent_isolated_and_persistent_routes_keep_separate_state(
     monkeypatch,
 ):
