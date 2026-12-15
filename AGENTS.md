@@ -1,5 +1,10 @@
 # DClaw Platform Repository Rules
 
+## Workspace root hygiene
+
+- Never create a directory directly under `/Users/moxi/Desktop/codex space`, including for temporary files, backups, build contexts, release evidence, clones, or worktrees. Keep task files inside this project or another user-designated location.
+- Existing sibling directories are preserved; this rule does not authorize moving or deleting them.
+
 ## One shared codebase
 
 - All development must happen directly in the single shared `main` checkout of this repository, including work performed by multiple Codex sessions.
